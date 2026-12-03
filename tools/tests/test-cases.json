@@ -1,0 +1,22 @@
+{
+  "relative": {
+    "cases": {
+      "coming-tomorrow": {
+        "state": {
+          "message": "I will be coming tomorrow"
+        }
+      },
+      "last-weekday": {
+        "state": {
+          "message": "We have talked about it last Monday"
+        }
+      },
+      "am": {
+        "state": {
+          "message": "It was this month, 8th and 9th I guess"
+        }
+      }
+    },
+    "default-base-date": "15-12-2026"
+  }
+}

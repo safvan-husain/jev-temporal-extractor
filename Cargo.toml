@@ -1,0 +1,9 @@
+[package]
+name = "jev-temporal-extractor"
+version = "0.1.0"
+edition = "2024"
+include = ["/src/**", "/README.md"]
+
+[dependencies]
+serde_json = "1"
+typesafe-sdk = { path = "../typesafe-sdk-rs" }

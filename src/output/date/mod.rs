@@ -35,6 +35,17 @@ pub struct MonthDay {
     pub day: u8,
 }
 
+impl MonthDay {
+    fn new(month: u8, day: u8) -> Option<Self> {
+        let max_day = match month {
+            2 => 29,
+            4 | 6 | 9 | 11 => 30,
+            _ => 31,
+        };
+        (1..=max_day).contains(&day).then_some(Self { month, day })
+    }
+}
+
 pub struct YearMonth {
     pub year: u16,
     pub month: u8,
@@ -393,3 +404,126 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
 }
+
+typesafe_sdk::live_typesafe_cases!(
+    detects_full_absolute_numeric_date {
+        state: serde_json::json!({ "message": "Schedule the visit for 12/11/2026." }),
+        expect: {
+            QuestionKey::contains_full_absolute_numeric_date => noul { yes > 0.7 },
+        },
+    },
+    detects_numeric_day_and_month {
+        state: serde_json::json!({ "message": "Please book the visit for 12/11. I have not chosen a year." }),
+        expect: {
+            QuestionKey::contains_numeric_day_and_month => noul { yes > 0.7 },
+        },
+    },
+    detects_numeric_month_and_year {
+        state: serde_json::json!({ "message": "The membership expires in 11/2026." }),
+        expect: {
+            QuestionKey::contains_numeric_month_and_year => noul { yes > 0.7 },
+        },
+    },
+    detects_numeric_month_and_written_year {
+        state: serde_json::json!({ "message": "Which month should I book? 12. Which year should I book? Twenty twenty-six." }),
+        expect: {
+            QuestionKey::contains_numeric_month_and_written_year => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_numeric_day_and_year {
+        state: serde_json::json!({ "message": "Please book the visit for 15 December 2026." }),
+        expect: {
+            QuestionKey::contains_named_month_numeric_day_and_year => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_and_numeric_day {
+        state: serde_json::json!({ "message": "Please book the visit for December 15. I have not chosen a year." }),
+        expect: {
+            QuestionKey::contains_named_month_and_numeric_day => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_written_ordinal_day_and_numeric_year {
+        state: serde_json::json!({ "message": "Book it for the fifteenth of December 2026." }),
+        expect: {
+            QuestionKey::contains_named_month_written_ordinal_day_and_numeric_year => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_written_ordinal_day_and_written_year {
+        state: serde_json::json!({ "message": "Book it for the fifteenth of December twenty twenty-six." }),
+        expect: {
+            QuestionKey::contains_named_month_written_ordinal_day_and_written_year => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_and_written_ordinal_day {
+        state: serde_json::json!({ "message": "Book it for the fifteenth of December. I have not chosen a year." }),
+        expect: {
+            QuestionKey::contains_named_month_and_written_ordinal_day => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_and_numeric_year {
+        state: serde_json::json!({ "message": "Schedule the renovation in December 2026." }),
+        expect: {
+            QuestionKey::contains_named_month_and_numeric_year => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_and_written_year {
+        state: serde_json::json!({ "message": "Schedule the renovation in December twenty twenty-six." }),
+        expect: {
+            QuestionKey::contains_named_month_and_written_year => noul { yes > 0.7 },
+        },
+    },
+    detects_named_month_only {
+        state: serde_json::json!({ "message": "Could we book it in December?" }),
+        expect: {
+            QuestionKey::contains_named_month_only => noul { yes > 0.7 },
+        },
+    },
+    detects_numeric_month_only {
+        state: serde_json::json!({ "message": "Which calendar month should I enter? Month 12." }),
+        expect: {
+            QuestionKey::contains_numeric_month_only => noul { yes > 0.7 },
+        },
+    },
+    detects_numeric_year_only {
+        state: serde_json::json!({ "message": "The study began in 2026." }),
+        expect: {
+            QuestionKey::contains_numeric_year_only => noul { yes > 0.7 },
+        },
+    },
+    detects_written_year_only {
+        state: serde_json::json!({ "message": "The study began in the year twenty twenty-six." }),
+        expect: {
+            QuestionKey::contains_written_year_only => noul { yes > 0.7 },
+        },
+    },
+    detects_numeric_day_of_month_only {
+        state: serde_json::json!({ "message": "Which day of the month? The 15th." }),
+        expect: {
+            QuestionKey::contains_numeric_day_of_month_only => noul { yes > 0.7 },
+        },
+    },
+    detects_written_ordinal_day_of_month_only {
+        state: serde_json::json!({ "message": "Which day of the month? The fifteenth." }),
+        expect: {
+            QuestionKey::contains_written_ordinal_day_of_month_only => noul { yes > 0.7 },
+        },
+    },
+    detects_fixed_relative_day {
+        state: serde_json::json!({ "message": "Set the reminder for the day after tomorrow." }),
+        expect: {
+            QuestionKey::contains_fixed_relative_day => noul { yes > 0.7 },
+        },
+    },
+    detects_relative_offset_in_digits {
+        state: serde_json::json!({ "message": "Follow up 3 days after surgery." }),
+        expect: {
+            QuestionKey::contains_relative_offset_in_digits => noul { yes > 0.7 },
+        },
+    },
+    detects_relative_offset_from_today_in_words {
+        state: serde_json::json!({ "message": "Follow up in three days." }),
+        expect: {
+            QuestionKey::contains_relative_offset_from_today_in_words => noul { yes > 0.7 },
+        },
+    },
+);

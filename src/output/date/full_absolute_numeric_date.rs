@@ -43,16 +43,19 @@ struct Candidate {
 define_questions! {
     input: input: (&[Candidate], &str);
     dynamic: input.0.iter().enumerate().map(|(index, candidate)| {
-        (index.to_string(), noul(json!({
-            "question": format!(
-                "Does the marked occurrence express this date: {}? \
-                 Judge only this occurrence using the surrounding text. \
-                 Answer no for identifiers and dates that serve a different purpose.",
-                input.1,
-            ),
-            "occurrence": candidate.location,
-        })))
+        (index.to_string(), noul(candidate_instructions(candidate, input.1)))
     });
+}
+
+fn candidate_instructions(candidate: &Candidate, role: &str) -> Value {
+    json!({
+        "question": format!(
+            "Does the marked occurrence express this date: {role}? \
+             Judge only this occurrence using the surrounding text. \
+             Answer no for identifiers and dates that serve a different purpose.",
+        ),
+        "occurrence": candidate.location,
+    })
 }
 
 fn collect_candidates(state: &Value, pointer: &str, candidates: &mut Vec<Candidate>) {
@@ -196,4 +199,48 @@ mod tests {
             "Registration 121126, appointment "
         );
     }
+}
+
+#[cfg(test)]
+mod live_candidate_checks {
+    use super::*;
+
+    fn booking_state() -> Value {
+        json!({
+            "message": "patient number 11222003 booked an appointment 8/12/2026 for 8/12/2026 10 am"
+        })
+    }
+
+    fn marked_instructions(index: usize) -> Value {
+        let mut candidates = Vec::new();
+        collect_candidates(&booking_state(), "", &mut candidates);
+        candidate_instructions(&candidates[index], "the date requested for the appointment")
+    }
+
+    // The SDK live-case macro uses static question keys. Reuse the production
+    // instructions for a single candidate in each test request.
+    define_questions! {
+        input: instructions: Value;
+
+        matches_requested_date: noul {
+            instructions: instructions,
+        },
+    }
+
+    typesafe_sdk::live_typesafe_cases!(
+        accepts_the_appointment_date {
+            state: booking_state(),
+            input: marked_instructions(2),
+            expect: {
+                QuestionKey::matches_requested_date => noul { yes > 0.7 },
+            },
+        },
+        rejects_a_date_like_patient_number {
+            state: booking_state(),
+            input: marked_instructions(0),
+            expect: {
+                QuestionKey::matches_requested_date => noul { no > 0.7 },
+            },
+        },
+    );
 }

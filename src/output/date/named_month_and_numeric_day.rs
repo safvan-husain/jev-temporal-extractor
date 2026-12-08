@@ -127,14 +127,7 @@ fn collect_candidates(state: &Value, pointer: &str, candidates: &mut Vec<Candida
 fn parse_month_day(month: &str, day: &str) -> Option<MonthDay> {
     let month = month_number(month)?;
     let day = day.parse().ok()?;
-    let max_day = match month {
-        2 => 29,
-        4 | 6 | 9 | 11 => 30,
-        _ => 31,
-    };
-    (1..=max_day)
-        .contains(&day)
-        .then_some(MonthDay { month, day })
+    MonthDay::new(month, day)
 }
 
 #[cfg(test)]
@@ -188,3 +181,40 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+fn live_candidate_state(turn: usize, marked: &str) -> Value {
+    let original_state = json!({"turns": [{"speaker": "patient", "text": "I'm Jonathan January. The form lists Jonathan January 12 times."}, {"speaker": "patient", "text": "Please book my own follow-up on January 15. My brother's visit is January 20, 2027."}]});
+    let mut candidates = Vec::new();
+    collect_candidates(&original_state, "", &mut candidates);
+    let pointer = format!("/turns/{turn}/text");
+    let candidate = candidates
+        .into_iter()
+        .find(|candidate| {
+            candidate.location["json_pointer"] == pointer
+                && candidate.location["candidate"] == marked
+        })
+        .expect("live test candidate");
+    json!({"original_state": original_state, "occurrence": candidate.location})
+}
+
+typesafe_sdk::live_typesafe_cases!(
+    named_month_and_day_for_follow_up {
+        state: live_candidate_state(1, "January 15"),
+        input: "the date Jonathan wants for his own follow-up appointment",
+        expect: {
+            QuestionKey::is_calendar_date => noul { yes > 0.7 },
+            QuestionKey::matches_requested_date => noul { yes > 0.7 },
+            QuestionKey::has_linked_year => noul { no > 0.7 },
+        },
+    },
+    surname_next_to_a_number {
+        state: live_candidate_state(0, "January 12"),
+        input: "the date Jonathan wants for his own follow-up appointment",
+        expect: {
+            QuestionKey::is_calendar_date => noul { no > 0.7 },
+            QuestionKey::matches_requested_date => noul { no > 0.7 },
+            QuestionKey::has_linked_year => noul { no > 0.7 },
+        },
+    },
+);

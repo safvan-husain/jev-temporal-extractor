@@ -30,8 +30,13 @@ pub struct Date {
     pub day: u8,
 }
 
+pub struct MonthDay {
+    pub month: u8,
+    pub day: u8,
+}
+
 pub enum DatePartial {
-    MonthDay { month: u8, day: u8 },
+    MonthDay(MonthDay),
     YearMonth { year: u16, month: u8 },
 }
 
@@ -80,11 +85,21 @@ impl ExtractTemporalExpression for Date {
         let mut matches = Vec::new();
 
         if contains_full_absolute_numeric_date {
-            matches.extend(full_absolute_numeric_date::extract(client, state, role).await?);
+            matches.extend(
+                full_absolute_numeric_date::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(DateMatch::Complete),
+            );
         }
 
         if contains_numeric_day_and_month {
-            matches.extend(numeric_day_and_month::extract(client, state, role).await?);
+            matches.extend(
+                numeric_day_and_month::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
+            );
         }
 
         if contains_numeric_month_and_year {
@@ -100,7 +115,12 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_named_month_and_numeric_day {
-            matches.extend(named_month_and_numeric_day::extract(client, state, role).await?);
+            matches.extend(
+                named_month_and_numeric_day::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
+            );
         }
 
         if contains_named_month_written_ordinal_day_and_numeric_year {
@@ -118,8 +138,12 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_named_month_and_written_ordinal_day {
-            matches
-                .extend(named_month_and_written_ordinal_day::extract(client, state, role).await?);
+            matches.extend(
+                named_month_and_written_ordinal_day::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
+            );
         }
 
         if contains_named_month_and_numeric_year {

@@ -6,7 +6,7 @@ use typesafe_sdk::{RunQuestionsError, TypeSafeClient, define_questions};
 
 pub use output::{
     Date, DateMatch, DatePartial, DateTime, DateTimeMatch, DateTimePartial, Direction, Duration,
-    ExtractTemporalExpression, InBetween,
+    ExtractTemporalExpression, InBetween, MonthDay,
 };
 
 /// The request or answer lookup failed while selecting date extractors.

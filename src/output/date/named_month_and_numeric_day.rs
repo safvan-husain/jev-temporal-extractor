@@ -1,9 +1,12 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
+use super::named_month_candidates::{Candidate, collect};
 use super::{MonthDay, NAMED_MONTH_PATTERN, candidate_state, month_number};
 use crate::SelectDateExtractorsError;
 
@@ -25,8 +28,7 @@ pub(super) async fn extract(
     state: &Value,
     role: &str,
 ) -> Result<Vec<MonthDay>, SelectDateExtractorsError> {
-    let mut candidates = Vec::new();
-    collect_candidates(state, "", &mut candidates);
+    let candidates = candidates(state);
     let mut matches = Vec::new();
     for candidate in candidates {
         let candidate_state = candidate_state(state, role, candidate.location);
@@ -39,20 +41,15 @@ pub(super) async fn extract(
             .map_err(SelectDateExtractorsError)?;
 
         if is_calendar_date && matches_requested_date && has_no_linked_year {
-            matches.push(candidate.month_day);
+            matches.push(candidate.value);
         }
     }
     Ok(matches)
 }
 
-struct Candidate {
-    month_day: MonthDay,
-    location: Value,
-}
-
 define_questions! {
     is_calendar_date: noul {
-        instructions: "Do the named month and numeric day in the marked occurrence together refer to a calendar date in the original state?",
+        instructions: "Do the named month and numeric day between [[ and ]] in occurrence.marked_text together refer to a calendar date in the original state?",
         criteria: {
             yes: "Both components refer to the same calendar date.",
             no: "The month word is part of a person's name, such as Jonathan January, or either component serves another purpose, such as a label or identifier.",
@@ -60,7 +57,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     matches_requested_date: noul {
-        instructions: "Does the marked occurrence supply the month and day for the caller's date_goal? Use the original state to decide what this specific occurrence refers to.",
+        instructions: "Do the words between [[ and ]] in occurrence.marked_text supply the month and day for date_goal? Use the original state to decide what this specific occurrence refers to.",
         criteria: {
             yes: "The date serves the requested purpose.",
             no: "The occurrence serves a different purpose or does not express the requested date.",
@@ -68,7 +65,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     has_linked_year: noul {
-        instructions: "Is an explicit year linked to the marked occurrence in the original state?",
+        instructions: "Is there an explicit year that completes the month and day between [[ and ]] in occurrence.marked_text for date_goal?",
         criteria: {
             yes: "An explicit year belongs to this date, including a year supplied in another turn.",
             no: "No explicit year belongs to this date. A year mentioned for a different date does not count.",
@@ -77,46 +74,16 @@ define_questions! {
     },
 }
 
-fn collect_candidates(state: &Value, pointer: &str, candidates: &mut Vec<Candidate>) {
-    match state {
-        Value::Object(fields) => {
-            for (key, value) in fields {
-                let key = key.replace('~', "~0").replace('/', "~1");
-                collect_candidates(value, &format!("{pointer}/{key}"), candidates);
-            }
-        }
-        Value::Array(items) => {
-            for (index, value) in items.iter().enumerate() {
-                collect_candidates(value, &format!("{pointer}/{index}"), candidates);
-            }
-        }
-        Value::String(text) => {
-            for captures in NAMED_MONTH_DAY.captures_iter(text) {
-                let month = captures
-                    .name("leading_month")
-                    .or_else(|| captures.name("trailing_month"))
-                    .expect("month capture");
-                let day = captures
-                    .name("leading_day")
-                    .or_else(|| captures.name("trailing_day"))
-                    .expect("day capture");
-                let Some(month_day) = parse_month_day(month.as_str(), day.as_str()) else {
-                    continue;
-                };
-                let occurrence = captures.get(0).expect("whole match");
-                candidates.push(Candidate {
-                    month_day,
-                    location: json!({
-                        "json_pointer": pointer,
-                        "text_before": &text[..occurrence.start()],
-                        "candidate": occurrence.as_str(),
-                        "text_after": &text[occurrence.end()..],
-                    }),
-                });
-            }
-        }
-        _ => {}
-    }
+pub(super) fn candidates(state: &Value) -> Vec<Candidate<MonthDay>> {
+    collect(state, &NAMED_MONTH_DAY, |captures| {
+        let month = captures
+            .name("leading_month")
+            .or_else(|| captures.name("trailing_month"))?;
+        let day = captures
+            .name("leading_day")
+            .or_else(|| captures.name("trailing_day"))?;
+        parse_month_day(month.as_str(), day.as_str())
+    })
 }
 
 fn parse_month_day(month: &str, day: &str) -> Option<MonthDay> {
@@ -132,14 +99,13 @@ mod tests {
     #[test]
     fn finds_month_first_and_day_first_forms() {
         let state = json!(["December 15, Dec. 15th, 15 December, the 15th of Dec"]);
-        let mut candidates = Vec::new();
-        collect_candidates(&state, "", &mut candidates);
+        let candidates = candidates(&state);
 
         assert_eq!(candidates.len(), 4);
         assert!(
-            candidates.iter().all(|candidate| {
-                (candidate.month_day.month, candidate.month_day.day) == (12, 15)
-            })
+            candidates
+                .iter()
+                .all(|candidate| { (candidate.value.month, candidate.value.day) == (12, 15) })
         );
     }
 
@@ -149,8 +115,7 @@ mod tests {
             "The patient is Jonathan January.",
             "Patient Jonathan January 12 called. Follow-up is on January 15."
         ]);
-        let mut candidates = Vec::new();
-        collect_candidates(&state, "", &mut candidates);
+        let candidates = candidates(&state);
 
         assert_eq!(candidates.len(), 2);
         assert_eq!(candidates[0].location["candidate"], "January 12");
@@ -163,8 +128,7 @@ mod tests {
         let state = json!({
             "text": ["Feb 30; 31 Apr; Feb 29", "For the doctor, May 12. For the patient, May 12."]
         });
-        let mut candidates = Vec::new();
-        collect_candidates(&state, "", &mut candidates);
+        let candidates = candidates(&state);
 
         assert_eq!(candidates.len(), 3);
         assert_eq!(candidates[0].location["candidate"], "Feb 29");
@@ -180,8 +144,7 @@ mod tests {
 #[cfg(test)]
 fn live_candidate_state(turn: usize, marked: &str) -> Value {
     let original_state = json!({"turns": [{"speaker": "patient", "text": "I'm Jonathan January. The form lists Jonathan January 12 times."}, {"speaker": "patient", "text": "Please book my own follow-up on January 15. My brother's visit is January 20, 2027."}]});
-    let mut candidates = Vec::new();
-    collect_candidates(&original_state, "", &mut candidates);
+    let candidates = candidates(&original_state);
     let pointer = format!("/turns/{turn}/text");
     let candidate = candidates
         .into_iter()

@@ -137,14 +137,7 @@ fn date_from_parts(day: &str, month: &str, year: &str) -> Option<Date> {
         _ => return None,
     };
 
-    let days_in_month = match month {
-        1 | 3 | 5 | 7 | 8 | 10 | 12 => 31,
-        4 | 6 | 9 | 11 => 30,
-        2 if year % 4 == 0 && (year % 100 != 0 || year % 400 == 0) => 29,
-        2 => 28,
-        _ => return None,
-    };
-    (year > 0 && (1..=days_in_month).contains(&day)).then_some(Date { year, month, day })
+    Date::new(year, month, day)
 }
 
 #[cfg(test)]

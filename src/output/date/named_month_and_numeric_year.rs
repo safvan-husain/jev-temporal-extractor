@@ -1,9 +1,12 @@
 use std::sync::LazyLock;
 
 use regex::Regex;
-use serde_json::{Value, json};
+use serde_json::Value;
+#[cfg(test)]
+use serde_json::json;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
+use super::named_month_candidates::{Candidate, collect};
 use super::{NAMED_MONTH_PATTERN, YearMonth, candidate_state, month_number};
 use crate::SelectDateExtractorsError;
 
@@ -19,8 +22,7 @@ pub(super) async fn extract(
     state: &Value,
     role: &str,
 ) -> Result<Vec<YearMonth>, SelectDateExtractorsError> {
-    let mut candidates = Vec::new();
-    collect_candidates(state, "", &mut candidates);
+    let candidates = candidates(state);
     let mut matches = Vec::new();
     for candidate in candidates {
         let candidate_state = candidate_state(state, role, candidate.location);
@@ -33,15 +35,10 @@ pub(super) async fn extract(
             .map_err(SelectDateExtractorsError)?;
 
         if is_calendar_date && matches_requested_date && has_no_linked_day {
-            matches.push(candidate.year_month);
+            matches.push(candidate.value);
         }
     }
     Ok(matches)
-}
-
-struct Candidate {
-    year_month: YearMonth,
-    location: Value,
 }
 
 define_questions! {
@@ -71,50 +68,12 @@ define_questions! {
     },
 }
 
-fn collect_candidates(state: &Value, pointer: &str, candidates: &mut Vec<Candidate>) {
-    match state {
-        Value::Object(fields) => {
-            for (key, value) in fields {
-                let key = key.replace('~', "~0").replace('/', "~1");
-                collect_candidates(value, &format!("{pointer}/{key}"), candidates);
-            }
-        }
-        Value::Array(items) => {
-            for (index, value) in items.iter().enumerate() {
-                collect_candidates(value, &format!("{pointer}/{index}"), candidates);
-            }
-        }
-        Value::String(text) => {
-            for captures in NAMED_MONTH_YEAR.captures_iter(text) {
-                let Some(month) = month_number(&captures["month"]) else {
-                    continue;
-                };
-                let Ok(year) = captures["year"].parse::<u16>() else {
-                    continue;
-                };
-                if year == 0 {
-                    continue;
-                }
-                let occurrence = captures.get(0).expect("whole match");
-                candidates.push(Candidate {
-                    year_month: YearMonth { year, month },
-                    location: json!({
-                        "json_pointer": pointer,
-                        "text_before": &text[..occurrence.start()],
-                        "candidate": occurrence.as_str(),
-                        "marked_text": format!(
-                            "{}[[{}]]{}",
-                            &text[..occurrence.start()],
-                            occurrence.as_str(),
-                            &text[occurrence.end()..],
-                        ),
-                        "text_after": &text[occurrence.end()..],
-                    }),
-                });
-            }
-        }
-        _ => {}
-    }
+pub(super) fn candidates(state: &Value) -> Vec<Candidate<YearMonth>> {
+    collect(state, &NAMED_MONTH_YEAR, |captures| {
+        let month = month_number(&captures["month"])?;
+        let year = captures["year"].parse().ok()?;
+        (year != 0).then_some(YearMonth { year, month })
+    })
 }
 
 #[cfg(test)]
@@ -124,12 +83,11 @@ mod tests {
     #[test]
     fn finds_numeric_years_with_month_names_and_abbreviations() {
         let state = json!(["December 2026, Dec. 2026, November of 2026"]);
-        let mut candidates = Vec::new();
-        collect_candidates(&state, "", &mut candidates);
+        let candidates = candidates(&state);
 
         let dates: Vec<_> = candidates
             .into_iter()
-            .map(|candidate| (candidate.year_month.year, candidate.year_month.month))
+            .map(|candidate| (candidate.value.year, candidate.value.month))
             .collect();
         assert_eq!(dates, [(2026, 12), (2026, 12), (2026, 11)]);
     }
@@ -141,8 +99,7 @@ mod tests {
             "His previous appointment was 15 December 2026. Follow-up is in January 2027.",
             "January 0000, December 15, December twenty twenty-six",
         ]);
-        let mut candidates = Vec::new();
-        collect_candidates(&state, "", &mut candidates);
+        let candidates = candidates(&state);
 
         assert_eq!(candidates.len(), 3);
         assert_eq!(candidates[0].location["text_before"], "Jonathan ");
@@ -171,8 +128,7 @@ fn duplicate_candidate_state(turn: usize) -> Value {
 
 #[cfg(test)]
 fn marked_candidate_state(original_state: Value, turn: usize, marked: &str) -> Value {
-    let mut candidates = Vec::new();
-    collect_candidates(&original_state, "", &mut candidates);
+    let candidates = candidates(&original_state);
     let pointer = format!("/turns/{turn}/text");
     let candidate = candidates
         .into_iter()

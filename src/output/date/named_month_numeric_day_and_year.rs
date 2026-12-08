@@ -1,12 +1,21 @@
-use super::DateMatch;
-use crate::SelectDateExtractorsError;
 use serde_json::Value;
 use typesafe_sdk::TypeSafeClient;
 
+use super::named_month_with_year::{YearForm, extract_complete};
+use super::{Date, named_month_and_numeric_day};
+use crate::SelectDateExtractorsError;
+
 pub(super) async fn extract(
-    _client: &TypeSafeClient,
-    _state: &Value,
-    _role: &str,
-) -> Result<Vec<DateMatch>, SelectDateExtractorsError> {
-    Ok(Vec::new())
+    client: &TypeSafeClient,
+    state: &Value,
+    role: &str,
+) -> Result<Vec<Date>, SelectDateExtractorsError> {
+    extract_complete(
+        client,
+        state,
+        role,
+        named_month_and_numeric_day::candidates(state),
+        YearForm::NumericOrWritten,
+    )
+    .await
 }

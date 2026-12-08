@@ -9,8 +9,10 @@ mod named_month_and_numeric_day;
 mod named_month_and_numeric_year;
 mod named_month_and_written_ordinal_day;
 mod named_month_and_written_year;
+mod named_month_candidates;
 mod named_month_numeric_day_and_year;
 mod named_month_only;
+mod named_month_with_year;
 mod named_month_written_ordinal_day_and_numeric_year;
 mod named_month_written_ordinal_day_and_written_year;
 mod numeric_day_and_month;
@@ -28,6 +30,19 @@ pub struct Date {
     pub year: u16,
     pub month: u8,
     pub day: u8,
+}
+
+impl Date {
+    fn new(year: u16, month: u8, day: u8) -> Option<Self> {
+        if year == 0 || !(1..=12).contains(&month) {
+            return None;
+        }
+        MonthDay::new(month, day)?;
+        if month == 2 && day == 29 && (year % 4 != 0 || (year % 100 == 0 && year % 400 != 0)) {
+            return None;
+        }
+        Some(Self { year, month, day })
+    }
 }
 
 pub struct MonthDay {
@@ -52,6 +67,7 @@ pub struct YearMonth {
 }
 
 pub enum DatePartial {
+    Month(u8),
     MonthDay(MonthDay),
     YearMonth(YearMonth),
 }
@@ -127,7 +143,12 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_named_month_numeric_day_and_year {
-            matches.extend(named_month_numeric_day_and_year::extract(client, state, role).await?);
+            matches.extend(
+                named_month_numeric_day_and_year::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(DateMatch::Complete),
+            );
         }
 
         if contains_named_month_and_numeric_day {
@@ -142,14 +163,18 @@ impl ExtractTemporalExpression for Date {
         if contains_named_month_written_ordinal_day_and_numeric_year {
             matches.extend(
                 named_month_written_ordinal_day_and_numeric_year::extract(client, state, role)
-                    .await?,
+                    .await?
+                    .into_iter()
+                    .map(DateMatch::Complete),
             );
         }
 
         if contains_named_month_written_ordinal_day_and_written_year {
             matches.extend(
                 named_month_written_ordinal_day_and_written_year::extract(client, state, role)
-                    .await?,
+                    .await?
+                    .into_iter()
+                    .map(DateMatch::Complete),
             );
         }
 
@@ -172,11 +197,21 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_named_month_and_written_year {
-            matches.extend(named_month_and_written_year::extract(client, state, role).await?);
+            matches.extend(
+                named_month_and_written_year::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+            );
         }
 
         if contains_named_month_only {
-            matches.extend(named_month_only::extract(client, state, role).await?);
+            matches.extend(
+                named_month_only::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::Month(value))),
+            );
         }
 
         if contains_numeric_month_only {

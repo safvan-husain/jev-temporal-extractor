@@ -1,6 +1,6 @@
 use crate::SelectDateExtractorsError;
 use crate::output::{Direction, Duration, ExtractTemporalExpression};
-use serde_json::Value;
+use serde_json::{Value, json};
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
 mod fixed_relative_day;
@@ -95,7 +95,7 @@ impl ExtractTemporalExpression for Date {
             contains_fixed_relative_day,
             contains_relative_offset_in_digits,
             contains_relative_offset_from_today_in_words,
-        } = run_questions(client, state.clone())
+        } = run_questions(client, routing_state(state, role))
             .await
             .map_err(SelectDateExtractorsError)?;
         let mut matches = Vec::new();
@@ -240,14 +240,21 @@ fn month_number(month: &str) -> Option<u8> {
     Some(month)
 }
 
-const DATE_CONTEXT_INSTRUCTION: &str = "Treat components in separate turns as one candidate only when they clearly refer to the same date.";
+fn routing_state(state: &Value, role: &str) -> Value {
+    json!({
+        "date_goal": role,
+        "conversation": state,
+    })
+}
+
+const DATE_CONTEXT_INSTRUCTION: &str = "Consider only dates that match the caller's date_goal in the conversation. Identify the person and event first, then check the date format. Treat components in separate turns as one date only when they clearly belong to that same date. If the goal asks for the final date, use the latest correction or confirmation.";
 
 define_questions! {
     contains_full_absolute_numeric_date: noul {
-        instructions: format!("{DATE_CONTEXT_INSTRUCTION}\n\nDoes anything in the state match a numeric date format with day, month, and year?"),
+        instructions: "For the caller's date_goal, is the date expressed with a numeric day, numeric month, and numeric year?",
         criteria: {
-            yes: "12/11/2026, 12-11-26, 2026-11-12, 12112026, or 121126",
-            no: "12/11 because the year is missing; December 15, 2026 because the month is written in words; or tomorrow because it is relative",
+            yes: "The date for the requested event and person is expressed in a full numeric format such as 12/12/2026.",
+            no: "The numeric string is an identifier or belongs to another event or person, or the date for the goal uses a named month or is missing a component.",
         },
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
@@ -292,10 +299,10 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     contains_named_month_written_ordinal_day_and_numeric_year: noul {
-        instructions: format!("{DATE_CONTEXT_INSTRUCTION}\n\nDoes the state contain a date with a named month, a day written as an ordinal word, and a year written in digits and linked to the same date?"),
+        instructions: "For the caller's date_goal, is the date expressed with a named month, a day written as an ordinal word, and a year written in digits? Combine components across turns only when they clearly belong to the same date.",
         criteria: {
-            yes: "the fifteenth of December 2026 or December fifteenth, 2026",
-            no: "the fifteenth of December twenty twenty-six because the year is written in words; the fifteenth of December because no year is linked; or 15th of December 2026 because the day is written in digits",
+            yes: "All three components belong to the date for the goal, including when a later answer supplies the year.",
+            no: "The components belong to different dates, people, or events, or the date for the goal is missing one of the required components.",
         },
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
@@ -308,18 +315,18 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     contains_named_month_and_written_ordinal_day: noul {
-        instructions: format!("{DATE_CONTEXT_INSTRUCTION}\n\nDoes the state contain a date with a named month and a day written as an ordinal word, with no explicit year linked to that date?"),
+        instructions: "For the caller's date_goal, is the date expressed with a named month and a day written as an ordinal word, with no explicit year linked to it? Check later turns for a year supplied for this same date.",
         criteria: {
-            yes: "the fifteenth of December or December fifteenth",
-            no: "the fifteenth of December 2026 or the fifteenth of December twenty twenty-six because a year is linked; 15th of December because the day is written in digits; or December because no day is given",
+            yes: "The date for the goal uses a form such as the fifteenth of December, and no explicit year belongs to it.",
+            no: "The occurrence belongs to another event or person, or an explicit year belongs to the same date, including a year supplied in a later turn.",
         },
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     contains_named_month_and_numeric_year: noul {
-        instructions: format!("{DATE_CONTEXT_INSTRUCTION}\n\nDoes the state contain a named calendar month with a linked year written in digits and no linked day?"),
+        instructions: "For the caller's date_goal, is the date expressed as a named month and numeric year with no explicit day linked to it?",
         criteria: {
-            yes: "December 2026, Dec 2026, or November of 2026",
-            no: "December 15, 2026 because a day is linked; December 15 because no year is given; December twenty twenty-six because the year is written in words; or 12/2026 because the month is written in digits",
+            yes: "The month name and numeric year belong to the date for the goal, and the conversation gives no explicit day for that date.",
+            no: "The month and year belong to another event or person, or an explicit day is linked to them.",
         },
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
@@ -380,7 +387,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     contains_fixed_relative_day: noul {
-        instructions: "Does the state contain a fixed expression for a single day relative to today?",
+        instructions: format!("{DATE_CONTEXT_INSTRUCTION}\n\nDoes the state contain a fixed expression for a single day relative to today?"),
         criteria: {
             yes: "today, yesterday, tomorrow, the day before yesterday, or the day after tomorrow",
             no: "in 2 days or two days ago because they use a quantity; next week because it is a period; or tomorrow in 'a week from tomorrow' because it only anchors another date",
@@ -388,7 +395,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     contains_relative_offset_in_digits: noul {
-        instructions: "Does the state contain a relative date expressed as a number in digits and a unit of time? either anchored around event or without;",
+        instructions: format!("{DATE_CONTEXT_INSTRUCTION}\n\nDoes the state contain a relative date expressed as a number in digits and a unit of time? either anchored around event or without;"),
         criteria: {
             yes: "in 3 days, 2 weeks ago, 1 month from today, or 3 days after surgery",
             no: "in three days; within 3 days; or the stay lasted 3 days because it is a duration",
@@ -396,7 +403,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     contains_relative_offset_from_today_in_words: noul {
-        instructions: "Does the state contain a date expressed as an exact offset from today with a quantity written in words?",
+        instructions: format!("{DATE_CONTEXT_INSTRUCTION}\n\nDoes the state contain a date expressed as an exact offset from today with a quantity written in words?"),
         criteria: {
             yes: "in three days, two weeks ago, or a month from today",
             no: "in 3 days because the quantity is written in digits; in a few days because it is approximate; within three days because it gives a window; or a week from tomorrow because it uses a different anchor",
@@ -405,123 +412,155 @@ define_questions! {
     },
 }
 
+#[cfg(test)]
+fn follow_up_and_referral_state(goal: &str) -> Value {
+    routing_state(
+        &json!([
+            {"speaker": "patient", "text": "I'm Jonathan January. My referral was issued in November 2026, and my patient number is 121126."},
+            {"speaker": "receptionist", "text": "When would you like your own follow-up?"},
+            {"speaker": "patient", "text": "The fifteenth of December. My brother is already booked for 12/12/2026."},
+            {"speaker": "receptionist", "text": "Which year for your fifteenth of December follow-up?"},
+            {"speaker": "patient", "text": "2027 for mine. Leave my brother's appointment alone."}
+        ]),
+        goal,
+    )
+}
+
 typesafe_sdk::live_typesafe_cases!(
+    routes_follow_up_using_the_year_from_a_later_turn {
+        state: follow_up_and_referral_state("the date Jonathan requests for his own follow-up"),
+        expect: {
+            QuestionKey::contains_full_absolute_numeric_date => noul { no > 0.7 },
+            QuestionKey::contains_named_month_and_numeric_year => noul { no > 0.7 },
+            QuestionKey::contains_named_month_and_written_ordinal_day => noul { no > 0.7 },
+            QuestionKey::contains_named_month_written_ordinal_day_and_numeric_year => noul { yes > 0.7 },
+        },
+    },
+    routes_referral_month_and_year_in_the_same_conversation {
+        state: follow_up_and_referral_state("the date the referral was issued"),
+        expect: {
+            QuestionKey::contains_full_absolute_numeric_date => noul { no > 0.7 },
+            QuestionKey::contains_named_month_and_numeric_year => noul { yes > 0.7 },
+            QuestionKey::contains_named_month_and_written_ordinal_day => noul { no > 0.7 },
+            QuestionKey::contains_named_month_written_ordinal_day_and_numeric_year => noul { no > 0.7 },
+        },
+    },
     detects_full_absolute_numeric_date {
-        state: serde_json::json!({ "message": "Schedule the visit for 12/11/2026." }),
+        state: routing_state(&serde_json::json!({ "message": "Schedule the visit for 12/11/2026." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_full_absolute_numeric_date => noul { yes > 0.7 },
         },
     },
     detects_numeric_day_and_month {
-        state: serde_json::json!({ "message": "Please book the visit for 12/11. I have not chosen a year." }),
+        state: routing_state(&serde_json::json!({ "message": "Please book the visit for 12/11. I have not chosen a year." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_numeric_day_and_month => noul { yes > 0.7 },
         },
     },
     detects_numeric_month_and_year {
-        state: serde_json::json!({ "message": "The membership expires in 11/2026." }),
+        state: routing_state(&serde_json::json!({ "message": "The membership expires in 11/2026." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_numeric_month_and_year => noul { yes > 0.7 },
         },
     },
     detects_numeric_month_and_written_year {
-        state: serde_json::json!({ "message": "Which month should I book? 12. Which year should I book? Twenty twenty-six." }),
+        state: routing_state(&serde_json::json!({ "message": "Which month should I book? 12. Which year should I book? Twenty twenty-six." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_numeric_month_and_written_year => noul { yes > 0.7 },
         },
     },
     detects_named_month_numeric_day_and_year {
-        state: serde_json::json!({ "message": "Please book the visit for 15 December 2026." }),
+        state: routing_state(&serde_json::json!({ "message": "Please book the visit for 15 December 2026." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_numeric_day_and_year => noul { yes > 0.7 },
         },
     },
     detects_named_month_and_numeric_day {
-        state: serde_json::json!({ "message": "Please book the visit for December 15. I have not chosen a year." }),
+        state: routing_state(&serde_json::json!({ "message": "Please book the visit for December 15. I have not chosen a year." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_and_numeric_day => noul { yes > 0.7 },
         },
     },
     detects_named_month_written_ordinal_day_and_numeric_year {
-        state: serde_json::json!({ "message": "Book it for the fifteenth of December 2026." }),
+        state: routing_state(&serde_json::json!({ "message": "Book it for the fifteenth of December 2026." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_written_ordinal_day_and_numeric_year => noul { yes > 0.7 },
         },
     },
     detects_named_month_written_ordinal_day_and_written_year {
-        state: serde_json::json!({ "message": "Book it for the fifteenth of December twenty twenty-six." }),
+        state: routing_state(&serde_json::json!({ "message": "Book it for the fifteenth of December twenty twenty-six." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_written_ordinal_day_and_written_year => noul { yes > 0.7 },
         },
     },
     detects_named_month_and_written_ordinal_day {
-        state: serde_json::json!({ "message": "Book it for the fifteenth of December. I have not chosen a year." }),
+        state: routing_state(&serde_json::json!({ "message": "Book it for the fifteenth of December. I have not chosen a year." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_and_written_ordinal_day => noul { yes > 0.7 },
         },
     },
     detects_named_month_and_numeric_year {
-        state: serde_json::json!({ "message": "Schedule the renovation in December 2026." }),
+        state: routing_state(&serde_json::json!({ "message": "Schedule the renovation in December 2026." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_and_numeric_year => noul { yes > 0.7 },
         },
     },
     detects_named_month_and_written_year {
-        state: serde_json::json!({ "message": "Schedule the renovation in December twenty twenty-six." }),
+        state: routing_state(&serde_json::json!({ "message": "Schedule the renovation in December twenty twenty-six." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_and_written_year => noul { yes > 0.7 },
         },
     },
     detects_named_month_only {
-        state: serde_json::json!({ "message": "Could we book it in December?" }),
+        state: routing_state(&serde_json::json!({ "message": "Could we book it in December?" }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_named_month_only => noul { yes > 0.7 },
         },
     },
     detects_numeric_month_only {
-        state: serde_json::json!({ "message": "Which calendar month should I enter? Month 12." }),
+        state: routing_state(&serde_json::json!({ "message": "Which calendar month should I enter? Month 12." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_numeric_month_only => noul { yes > 0.7 },
         },
     },
     detects_numeric_year_only {
-        state: serde_json::json!({ "message": "The study began in 2026." }),
+        state: routing_state(&serde_json::json!({ "message": "The study began in 2026." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_numeric_year_only => noul { yes > 0.7 },
         },
     },
     detects_written_year_only {
-        state: serde_json::json!({ "message": "The study began in the year twenty twenty-six." }),
+        state: routing_state(&serde_json::json!({ "message": "The study began in the year twenty twenty-six." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_written_year_only => noul { yes > 0.7 },
         },
     },
     detects_numeric_day_of_month_only {
-        state: serde_json::json!({ "message": "Which day of the month? The 15th." }),
+        state: routing_state(&serde_json::json!({ "message": "Which day of the month? The 15th." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_numeric_day_of_month_only => noul { yes > 0.7 },
         },
     },
     detects_written_ordinal_day_of_month_only {
-        state: serde_json::json!({ "message": "Which day of the month? The fifteenth." }),
+        state: routing_state(&serde_json::json!({ "message": "Which day of the month? The fifteenth." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_written_ordinal_day_of_month_only => noul { yes > 0.7 },
         },
     },
     detects_fixed_relative_day {
-        state: serde_json::json!({ "message": "Set the reminder for the day after tomorrow." }),
+        state: routing_state(&serde_json::json!({ "message": "Set the reminder for the day after tomorrow." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_fixed_relative_day => noul { yes > 0.7 },
         },
     },
     detects_relative_offset_in_digits {
-        state: serde_json::json!({ "message": "Follow up 3 days after surgery." }),
+        state: routing_state(&serde_json::json!({ "message": "Follow up 3 days after surgery." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_relative_offset_in_digits => noul { yes > 0.7 },
         },
     },
     detects_relative_offset_from_today_in_words {
-        state: serde_json::json!({ "message": "Follow up in three days." }),
+        state: routing_state(&serde_json::json!({ "message": "Follow up in three days." }), "the date requested or described in the message"),
         expect: {
             QuestionKey::contains_relative_offset_from_today_in_words => noul { yes > 0.7 },
         },

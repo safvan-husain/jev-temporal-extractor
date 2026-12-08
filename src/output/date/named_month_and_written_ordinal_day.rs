@@ -4,7 +4,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::{MonthDay, NAMED_MONTH_PATTERN, month_number};
+use super::{MonthDay, NAMED_MONTH_PATTERN, candidate_state, month_number};
 use crate::SelectDateExtractorsError;
 
 const ORDINAL_DAYS: [&str; 31] = [
@@ -67,15 +67,12 @@ pub(super) async fn extract(
     collect_candidates(state, "", &mut candidates);
     let mut matches = Vec::new();
     for candidate in candidates {
-        let candidate_state = json!({
-            "original_state": state,
-            "occurrence": candidate.location,
-        });
+        let candidate_state = candidate_state(state, role, candidate.location);
         let QuestionAnswers {
             is_calendar_date,
             matches_requested_date,
             has_linked_year: has_no_linked_year,
-        } = run_questions(client, candidate_state, role)
+        } = run_questions(client, candidate_state)
             .await
             .map_err(SelectDateExtractorsError)?;
 
@@ -92,10 +89,8 @@ struct Candidate {
 }
 
 define_questions! {
-    input: role: &str;
-
     is_calendar_date: noul {
-        instructions: format!("The caller is looking for {role}. In the marked occurrence, are the month name and written ordinal used together as a calendar month and day? A year is not required."),
+        instructions: "In the marked occurrence, are the month name and written ordinal used together as a calendar month and day? A year is not required.",
         criteria: {
             yes: "The month name and written ordinal identify a day in that calendar month, such as the fifteenth of December.",
             no: "The month word is part of a person's name, such as Jonathan January, or either component serves another purpose, such as a label or identifier.",
@@ -103,7 +98,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     matches_requested_date: noul {
-        instructions: format!("Does the marked occurrence supply the month and day for this date goal: {role}? Judge the marked occurrence using the original state."),
+        instructions: "Does the marked occurrence supply the month and day for the caller's date_goal? Judge the marked occurrence using the original state.",
         criteria: {
             yes: "The date serves the requested purpose.",
             no: "The occurrence serves a different purpose or does not express the requested date.",
@@ -111,7 +106,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     has_linked_year: noul {
-        instructions: format!("Is there an explicit year that, together with the marked month and day, completes the date for this goal: {role}?"),
+        instructions: "Is there an explicit year that, together with the marked month and day, completes the date for the caller's date_goal?",
         criteria: {
             yes: "An explicit year, in digits or words, belongs to the marked month and day for the requested event, including when supplied in another turn.",
             no: "No explicit year belongs to the requested event. A year supplied for a different event or person does not count.",
@@ -223,13 +218,16 @@ fn live_candidate_state(turn: usize, marked: &str) -> Value {
                 && candidate.location["candidate"] == marked
         })
         .expect("live test candidate");
-    json!({"original_state": original_state, "occurrence": candidate.location})
+    candidate_state(
+        &original_state,
+        "the date Jonathan wants for his own follow-up appointment",
+        candidate.location,
+    )
 }
 
 typesafe_sdk::live_typesafe_cases!(
     requested_follow_up_without_year {
         state: live_candidate_state(2, "twenty-third of January"),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { yes > 0.7 },
             QuestionKey::matches_requested_date => noul { yes > 0.7 },
@@ -238,7 +236,6 @@ typesafe_sdk::live_typesafe_cases!(
     },
     prior_visit_with_year_for_a_different_goal {
         state: live_candidate_state(0, "fifteenth of December"),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { yes > 0.7 },
             QuestionKey::matches_requested_date => noul { no > 0.7 },

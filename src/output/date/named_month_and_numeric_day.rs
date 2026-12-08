@@ -4,7 +4,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::{MonthDay, NAMED_MONTH_PATTERN, month_number};
+use super::{MonthDay, NAMED_MONTH_PATTERN, candidate_state, month_number};
 use crate::SelectDateExtractorsError;
 
 static NAMED_MONTH_DAY: LazyLock<Regex> = LazyLock::new(|| {
@@ -29,15 +29,12 @@ pub(super) async fn extract(
     collect_candidates(state, "", &mut candidates);
     let mut matches = Vec::new();
     for candidate in candidates {
-        let candidate_state = json!({
-            "original_state": state,
-            "occurrence": candidate.location,
-        });
+        let candidate_state = candidate_state(state, role, candidate.location);
         let QuestionAnswers {
             is_calendar_date,
             matches_requested_date,
             has_linked_year: has_no_linked_year,
-        } = run_questions(client, candidate_state, role)
+        } = run_questions(client, candidate_state)
             .await
             .map_err(SelectDateExtractorsError)?;
 
@@ -54,8 +51,6 @@ struct Candidate {
 }
 
 define_questions! {
-    input: role: &str;
-
     is_calendar_date: noul {
         instructions: "Do the named month and numeric day in the marked occurrence together refer to a calendar date in the original state?",
         criteria: {
@@ -65,7 +60,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     matches_requested_date: noul {
-        instructions: format!("Does the marked occurrence express this date: {role}? Use the original state to decide what the occurrence refers to."),
+        instructions: "Does the marked occurrence supply the month and day for the caller's date_goal? Use the original state to decide what this specific occurrence refers to.",
         criteria: {
             yes: "The date serves the requested purpose.",
             no: "The occurrence serves a different purpose or does not express the requested date.",
@@ -195,13 +190,16 @@ fn live_candidate_state(turn: usize, marked: &str) -> Value {
                 && candidate.location["candidate"] == marked
         })
         .expect("live test candidate");
-    json!({"original_state": original_state, "occurrence": candidate.location})
+    candidate_state(
+        &original_state,
+        "the date Jonathan wants for his own follow-up appointment",
+        candidate.location,
+    )
 }
 
 typesafe_sdk::live_typesafe_cases!(
     named_month_and_day_for_follow_up {
         state: live_candidate_state(1, "January 15"),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { yes > 0.7 },
             QuestionKey::matches_requested_date => noul { yes > 0.7 },
@@ -210,7 +208,6 @@ typesafe_sdk::live_typesafe_cases!(
     },
     surname_next_to_a_number {
         state: live_candidate_state(0, "January 12"),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { no > 0.7 },
             QuestionKey::matches_requested_date => noul { no > 0.7 },

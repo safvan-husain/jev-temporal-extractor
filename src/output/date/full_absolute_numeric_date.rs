@@ -4,7 +4,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 use typesafe_sdk::{Answer, TypeSafeClient, define_questions, noul};
 
-use super::Date;
+use super::{Date, routing_state};
 use crate::SelectDateExtractorsError;
 
 static NUMERIC_TOKEN: LazyLock<Regex> =
@@ -21,7 +21,7 @@ pub(super) async fn extract(
         return Ok(Vec::new());
     }
 
-    let answers = run_questions(client, state.clone(), (&candidates, role))
+    let answers = run_questions(client, routing_state(state, role), &candidates)
         .await
         .map_err(SelectDateExtractorsError)?;
 
@@ -41,19 +41,15 @@ struct Candidate {
 }
 
 define_questions! {
-    input: input: (&[Candidate], &str);
-    dynamic: input.0.iter().enumerate().map(|(index, candidate)| {
-        (index.to_string(), noul(candidate_instructions(candidate, input.1)))
+    input: candidates: &[Candidate];
+    dynamic: candidates.iter().enumerate().map(|(index, candidate)| {
+        (index.to_string(), noul(candidate_instructions(candidate)))
     });
 }
 
-fn candidate_instructions(candidate: &Candidate, role: &str) -> Value {
+fn candidate_instructions(candidate: &Candidate) -> Value {
     json!({
-        "question": format!(
-            "Does the marked occurrence express this date: {role}? \
-             Judge only this occurrence using the surrounding text. \
-             Answer no for identifiers and dates that serve a different purpose.",
-        ),
+        "question": "Does the marked occurrence express the date for the caller's date_goal? Judge only this occurrence using the surrounding text. Answer no for identifiers and dates that serve a different purpose.",
         "occurrence": candidate.location,
     })
 }
@@ -214,7 +210,7 @@ mod live_candidate_checks {
     fn marked_instructions(index: usize) -> Value {
         let mut candidates = Vec::new();
         collect_candidates(&booking_state(), "", &mut candidates);
-        candidate_instructions(&candidates[index], "the date requested for the appointment")
+        candidate_instructions(&candidates[index])
     }
 
     // The SDK live-case macro uses static question keys. Reuse the production
@@ -229,14 +225,14 @@ mod live_candidate_checks {
 
     typesafe_sdk::live_typesafe_cases!(
         accepts_the_appointment_date {
-            state: booking_state(),
+            state: routing_state(&booking_state(), "the date requested for the appointment"),
             input: marked_instructions(2),
             expect: {
                 QuestionKey::matches_requested_date => noul { yes > 0.7 },
             },
         },
         rejects_a_date_like_patient_number {
-            state: booking_state(),
+            state: routing_state(&booking_state(), "the date requested for the appointment"),
             input: marked_instructions(0),
             expect: {
                 QuestionKey::matches_requested_date => noul { no > 0.7 },

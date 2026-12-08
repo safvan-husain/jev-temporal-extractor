@@ -4,7 +4,7 @@ use regex::Regex;
 use serde_json::{Value, json};
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::{NAMED_MONTH_PATTERN, YearMonth, month_number};
+use super::{NAMED_MONTH_PATTERN, YearMonth, candidate_state, month_number};
 use crate::SelectDateExtractorsError;
 
 static NAMED_MONTH_YEAR: LazyLock<Regex> = LazyLock::new(|| {
@@ -23,15 +23,12 @@ pub(super) async fn extract(
     collect_candidates(state, "", &mut candidates);
     let mut matches = Vec::new();
     for candidate in candidates {
-        let candidate_state = json!({
-            "original_state": state,
-            "occurrence": candidate.location,
-        });
+        let candidate_state = candidate_state(state, role, candidate.location);
         let QuestionAnswers {
             is_calendar_date,
             matches_requested_date,
             has_linked_day: has_no_linked_day,
-        } = run_questions(client, candidate_state, role)
+        } = run_questions(client, candidate_state)
             .await
             .map_err(SelectDateExtractorsError)?;
 
@@ -48,8 +45,6 @@ struct Candidate {
 }
 
 define_questions! {
-    input: role: &str;
-
     is_calendar_date: noul {
         instructions: "Look at the words between [[ and ]] in occurrence.marked_text. Do they identify a calendar month and year in that sentence? A day is not required.",
         criteria: {
@@ -59,7 +54,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     matches_requested_date: noul {
-        instructions: format!("Look at the words between [[ and ]] in occurrence.marked_text. In that sentence, do those words supply the calendar month and year for this date goal: {role}? Use the original state only to resolve what this specific occurrence refers to."),
+        instructions: "Look at the words between [[ and ]] in occurrence.marked_text. In that sentence, do those words supply the calendar month and year for the caller's date_goal? Use the original state only to resolve what this specific occurrence refers to.",
         criteria: {
             yes: "The marked month and year belong to the requested event, including when the day is supplied separately.",
             no: "The bracketed words belong to another event or are a name, extension, or other identifier. A separate occurrence of the same words used as a date does not count for this occurrence.",
@@ -67,7 +62,7 @@ define_questions! {
         handle: |answer| -> bool { answer.is_true(0.7) },
     },
     has_linked_day: noul {
-        instructions: format!("Look at the month and year between [[ and ]] in occurrence.marked_text. Is there an explicit day that completes this exact month and year for this date goal: {role}?"),
+        instructions: "Look at the month and year between [[ and ]] in occurrence.marked_text. Is there an explicit day that completes this exact month and year for the caller's date_goal?",
         criteria: {
             yes: "An explicit day, including one supplied in another turn, belongs to the marked month and year for the requested event.",
             no: "The marked month and year refer to a different event, or no explicit day completes the marked month and year for the requested event. A day linked to a different month and year does not count, even if it belongs to the requested event.",
@@ -186,13 +181,16 @@ fn marked_candidate_state(original_state: Value, turn: usize, marked: &str) -> V
                 && candidate.location["candidate"] == marked
         })
         .expect("live test candidate");
-    json!({"original_state": original_state, "occurrence": candidate.location})
+    candidate_state(
+        &original_state,
+        "the date Jonathan wants for his own follow-up appointment",
+        candidate.location,
+    )
 }
 
 typesafe_sdk::live_typesafe_cases!(
     follow_up_month_and_year_with_day_in_another_turn {
         state: live_candidate_state(2, "January 2027"),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { yes > 0.7 },
             QuestionKey::matches_requested_date => noul { yes > 0.7 },
@@ -201,7 +199,6 @@ typesafe_sdk::live_typesafe_cases!(
     },
     month_and_year_of_the_previous_visit {
         state: live_candidate_state(0, "December 2026"),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { yes > 0.7 },
             QuestionKey::matches_requested_date => noul { no > 0.7 },
@@ -210,7 +207,6 @@ typesafe_sdk::live_typesafe_cases!(
     },
     month_and_year_of_the_referral {
         state: live_candidate_state(2, "November 2026"),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { yes > 0.7 },
             QuestionKey::matches_requested_date => noul { no > 0.7 },
@@ -219,7 +215,6 @@ typesafe_sdk::live_typesafe_cases!(
     },
     duplicate_text_used_in_a_name_and_extension {
         state: duplicate_candidate_state(0),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { no > 0.7 },
             QuestionKey::matches_requested_date => noul { no > 0.7 },
@@ -228,7 +223,6 @@ typesafe_sdk::live_typesafe_cases!(
     },
     duplicate_text_used_as_follow_up_month {
         state: duplicate_candidate_state(1),
-        input: "the date Jonathan wants for his own follow-up appointment",
         expect: {
             QuestionKey::is_calendar_date => noul { yes > 0.7 },
             QuestionKey::matches_requested_date => noul { yes > 0.7 },

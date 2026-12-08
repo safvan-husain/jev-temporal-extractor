@@ -247,6 +247,14 @@ fn routing_state(state: &Value, role: &str) -> Value {
     })
 }
 
+fn candidate_state(state: &Value, role: &str, occurrence: Value) -> Value {
+    json!({
+        "date_goal": role,
+        "original_state": state,
+        "occurrence": occurrence,
+    })
+}
+
 const DATE_CONTEXT_INSTRUCTION: &str = "Consider only dates that match the caller's date_goal in the conversation. Identify the person and event first, then check the date format. Treat components in separate turns as one date only when they clearly belong to that same date. If the goal asks for the final date, use the latest correction or confirmation.";
 
 define_questions! {

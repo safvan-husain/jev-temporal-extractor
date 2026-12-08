@@ -2,7 +2,7 @@ use std::sync::LazyLock;
 
 use regex::Regex;
 use serde_json::{Value, json};
-use typesafe_sdk::{Answer, TypeSafeClient, define_questions, noul};
+use typesafe_sdk::{TypeSafeClient, define_questions};
 
 use super::MonthDay;
 use crate::SelectDateExtractorsError;
@@ -31,22 +31,25 @@ pub(super) async fn extract(
 ) -> Result<Vec<MonthDay>, SelectDateExtractorsError> {
     let mut candidates = Vec::new();
     collect_candidates(state, "", &mut candidates);
-    if candidates.is_empty() {
-        return Ok(Vec::new());
+    let mut matches = Vec::new();
+    for candidate in candidates {
+        let candidate_state = json!({
+            "original_state": state,
+            "occurrence": candidate.location,
+        });
+        let QuestionAnswers {
+            is_calendar_date,
+            matches_requested_date,
+            has_linked_year: has_no_linked_year,
+        } = run_questions(client, candidate_state, role)
+            .await
+            .map_err(SelectDateExtractorsError)?;
+
+        if is_calendar_date && matches_requested_date && has_no_linked_year {
+            matches.push(candidate.month_day);
+        }
     }
-
-    let answers = run_questions(client, state.clone(), (&candidates, role))
-        .await
-        .map_err(SelectDateExtractorsError)?;
-
-    Ok(candidates
-        .into_iter()
-        .enumerate()
-        .filter(|(index, _)| {
-            matches!(answers.get(&index.to_string()), Some(Answer::Noul { noul }) if *noul > 0.7)
-        })
-        .map(|(_, candidate)| candidate.month_day)
-        .collect())
+    Ok(matches)
 }
 
 struct Candidate {
@@ -55,21 +58,32 @@ struct Candidate {
 }
 
 define_questions! {
-    input: input: (&[Candidate], &str);
-    dynamic: input.0.iter().enumerate().map(|(index, candidate)| {
-        (index.to_string(), noul(json!({
-            "question": format!(
-                "Does the marked occurrence express this date: {}? \
-                 Judge only this occurrence using the surrounding state. \
-                 Answer yes only if the month name and numeric day form a calendar date with no linked year. \
-                 Answer no if the month name is part of a person's name (such as Jonathan January), \
-                 if the number serves another purpose, if a year belongs to this date (including in another turn), \
-                 or if the date serves a different purpose.",
-                input.1,
-            ),
-            "occurrence": candidate.location,
-        })))
-    });
+    input: role: &str;
+
+    is_calendar_date: noul {
+        instructions: "Do the named month and numeric day in the marked occurrence together refer to a calendar date in the original state?",
+        criteria: {
+            yes: "Both components refer to the same calendar date.",
+            no: "The month word is part of a person's name, such as Jonathan January, or either component serves another purpose, such as a label or identifier.",
+        },
+        handle: |answer| -> bool { answer.is_true(0.7) },
+    },
+    matches_requested_date: noul {
+        instructions: format!("Does the marked occurrence express this date: {role}? Use the original state to decide what the occurrence refers to."),
+        criteria: {
+            yes: "The date serves the requested purpose.",
+            no: "The occurrence serves a different purpose or does not express the requested date.",
+        },
+        handle: |answer| -> bool { answer.is_true(0.7) },
+    },
+    has_linked_year: noul {
+        instructions: "Is an explicit year linked to the marked occurrence in the original state?",
+        criteria: {
+            yes: "An explicit year belongs to this date, including a year supplied in another turn.",
+            no: "No explicit year belongs to this date. A year mentioned for a different date does not count.",
+        },
+        handle: |answer| -> bool { answer.is_false(0.7) },
+    },
 }
 
 fn collect_candidates(state: &Value, pointer: &str, candidates: &mut Vec<Candidate>) {

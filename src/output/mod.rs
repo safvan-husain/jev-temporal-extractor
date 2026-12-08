@@ -6,7 +6,7 @@ mod date;
 mod date_time;
 mod in_between;
 
-pub use date::{Date, DateMatch, DatePartial, MonthDay};
+pub use date::{Date, DateMatch, DatePartial, MonthDay, YearMonth};
 pub use date_time::{DateTime, DateTimeMatch, DateTimePartial};
 pub use in_between::InBetween;
 

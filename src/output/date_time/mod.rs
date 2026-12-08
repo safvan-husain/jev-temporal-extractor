@@ -1,5 +1,5 @@
 use crate::{DateMatch, DatePartial, SelectDateExtractorsError};
-use crate::output::date::{Date, MonthDay};
+use crate::output::date::{Date, MonthDay, YearMonth};
 use crate::output::{Direction, Duration, ExtractTemporalExpression};
 use serde_json::Value;
 #[cfg(test)]
@@ -40,7 +40,7 @@ impl DateTimeMatch {
     fn from_date_match(date: DateMatch) -> Vec<Self> {
         match date {
             DateMatch::Complete(date) => vec![Self::Partial(DateTimePartial::Date(date))],
-            DateMatch::Partial(DatePartial::YearMonth { year, month }) => {
+            DateMatch::Partial(DatePartial::YearMonth(YearMonth { year, month })) => {
                 vec![Self::Partial(DateTimePartial::MonthYear { year, month })]
             }
             DateMatch::Partial(DatePartial::MonthDay(MonthDay { month, day })) => vec![

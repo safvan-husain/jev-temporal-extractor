@@ -35,9 +35,14 @@ pub struct MonthDay {
     pub day: u8,
 }
 
+pub struct YearMonth {
+    pub year: u16,
+    pub month: u8,
+}
+
 pub enum DatePartial {
     MonthDay(MonthDay),
-    YearMonth { year: u16, month: u8 },
+    YearMonth(YearMonth),
 }
 
 pub enum DateMatch {
@@ -147,7 +152,12 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_named_month_and_numeric_year {
-            matches.extend(named_month_and_numeric_year::extract(client, state, role).await?);
+            matches.extend(
+                named_month_and_numeric_year::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+            );
         }
 
         if contains_named_month_and_written_year {
@@ -193,6 +203,30 @@ impl ExtractTemporalExpression for Date {
 
         Ok(matches)
     }
+}
+
+const NAMED_MONTH_PATTERN: &str = concat!(
+    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|",
+    "jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?",
+);
+
+fn month_number(month: &str) -> Option<u8> {
+    let month = match month.get(..3)?.to_ascii_lowercase().as_str() {
+        "jan" => 1,
+        "feb" => 2,
+        "mar" => 3,
+        "apr" => 4,
+        "may" => 5,
+        "jun" => 6,
+        "jul" => 7,
+        "aug" => 8,
+        "sep" => 9,
+        "oct" => 10,
+        "nov" => 11,
+        "dec" => 12,
+        _ => return None,
+    };
+    Some(month)
 }
 
 const DATE_CONTEXT_INSTRUCTION: &str = "Treat components in separate turns as one candidate only when they clearly refer to the same date.";

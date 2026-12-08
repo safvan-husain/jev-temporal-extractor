@@ -4,21 +4,17 @@ use regex::Regex;
 use serde_json::{Value, json};
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::MonthDay;
+use super::{MonthDay, NAMED_MONTH_PATTERN, month_number};
 use crate::SelectDateExtractorsError;
 
 static NAMED_MONTH_DAY: LazyLock<Regex> = LazyLock::new(|| {
-    let month = concat!(
-        "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|",
-        "jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?",
-    );
     let day = r"[0-9]{1,2}";
     let ordinal = r"(?:st|nd|rd|th)?";
     Regex::new(&format!(
         r"(?ix)\b(?:
-            (?P<leading_month>{month})\.?\s+(?P<trailing_day>{day}){ordinal}
+            (?P<leading_month>{NAMED_MONTH_PATTERN})\.?\s+(?P<trailing_day>{day}){ordinal}
             |
-            (?P<leading_day>{day}){ordinal}\s+(?:of\s+)?(?P<trailing_month>{month})
+            (?P<leading_day>{day}){ordinal}\s+(?:of\s+)?(?P<trailing_month>{NAMED_MONTH_PATTERN})
         )\b"
     ))
     .expect("valid named month and numeric day regex")
@@ -129,21 +125,7 @@ fn collect_candidates(state: &Value, pointer: &str, candidates: &mut Vec<Candida
 }
 
 fn parse_month_day(month: &str, day: &str) -> Option<MonthDay> {
-    let month = match &month[..3].to_ascii_lowercase()[..] {
-        "jan" => 1,
-        "feb" => 2,
-        "mar" => 3,
-        "apr" => 4,
-        "may" => 5,
-        "jun" => 6,
-        "jul" => 7,
-        "aug" => 8,
-        "sep" => 9,
-        "oct" => 10,
-        "nov" => 11,
-        "dec" => 12,
-        _ => return None,
-    };
+    let month = month_number(month)?;
     let day = day.parse().ok()?;
     let max_day = match month {
         2 => 29,

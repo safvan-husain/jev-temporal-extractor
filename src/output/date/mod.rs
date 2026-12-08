@@ -3,13 +3,13 @@ use crate::output::{Direction, Duration, ExtractTemporalExpression};
 use serde_json::{Value, json};
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
+mod date_candidates;
 mod fixed_relative_day;
 mod full_absolute_numeric_date;
 mod named_month_and_numeric_day;
 mod named_month_and_numeric_year;
 mod named_month_and_written_ordinal_day;
 mod named_month_and_written_year;
-mod named_month_candidates;
 mod named_month_numeric_day_and_year;
 mod named_month_only;
 mod named_month_with_year;
@@ -21,6 +21,7 @@ mod numeric_month_and_written_year;
 mod numeric_month_and_year;
 mod numeric_month_only;
 mod numeric_year_only;
+mod partial_date_candidates;
 mod relative_offset_from_today_in_words;
 mod relative_offset_in_digits;
 mod written_ordinal_day_of_month_only;
@@ -67,7 +68,9 @@ pub struct YearMonth {
 }
 
 pub enum DatePartial {
+    Day(u8),
     Month(u8),
+    Year(u16),
     MonthDay(MonthDay),
     YearMonth(YearMonth),
 }
@@ -135,11 +138,21 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_numeric_month_and_year {
-            matches.extend(numeric_month_and_year::extract(client, state, role).await?);
+            matches.extend(
+                numeric_month_and_year::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+            );
         }
 
         if contains_numeric_month_and_written_year {
-            matches.extend(numeric_month_and_written_year::extract(client, state, role).await?);
+            matches.extend(
+                numeric_month_and_written_year::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+            );
         }
 
         if contains_named_month_numeric_day_and_year {
@@ -215,23 +228,48 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_numeric_month_only {
-            matches.extend(numeric_month_only::extract(client, state, role).await?);
+            matches.extend(
+                numeric_month_only::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::Month(value))),
+            );
         }
 
         if contains_numeric_year_only {
-            matches.extend(numeric_year_only::extract(client, state, role).await?);
+            matches.extend(
+                numeric_year_only::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::Year(value))),
+            );
         }
 
         if contains_written_year_only {
-            matches.extend(written_year_only::extract(client, state, role).await?);
+            matches.extend(
+                written_year_only::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::Year(value))),
+            );
         }
 
         if contains_numeric_day_of_month_only {
-            matches.extend(numeric_day_of_month_only::extract(client, state, role).await?);
+            matches.extend(
+                numeric_day_of_month_only::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::Day(value))),
+            );
         }
 
         if contains_written_ordinal_day_of_month_only {
-            matches.extend(written_ordinal_day_of_month_only::extract(client, state, role).await?);
+            matches.extend(
+                written_ordinal_day_of_month_only::extract(client, state, role)
+                    .await?
+                    .into_iter()
+                    .map(|value| DateMatch::Partial(DatePartial::Day(value))),
+            );
         }
 
         if contains_fixed_relative_day {

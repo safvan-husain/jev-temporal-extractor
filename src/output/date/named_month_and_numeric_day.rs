@@ -6,7 +6,7 @@ use serde_json::Value;
 use serde_json::json;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::named_month_candidates::{Candidate, collect};
+use super::date_candidates::{Candidate, collect};
 use super::{MonthDay, NAMED_MONTH_PATTERN, candidate_state, month_number};
 use crate::SelectDateExtractorsError;
 

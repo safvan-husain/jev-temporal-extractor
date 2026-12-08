@@ -4,7 +4,7 @@ use serde_json::Value;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
 use super::YearMonth;
-use super::named_month_candidates::months;
+use super::date_candidates::months;
 use super::named_month_with_year::{YearForm, paired_state, years};
 use crate::SelectDateExtractorsError;
 

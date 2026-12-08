@@ -2,7 +2,7 @@ use serde_json::Value;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
 use super::candidate_state;
-use super::named_month_candidates::months;
+use super::date_candidates::months;
 use crate::SelectDateExtractorsError;
 
 pub(super) async fn extract(

@@ -6,7 +6,7 @@ use serde_json::Value;
 use serde_json::json;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::named_month_candidates::{Candidate, collect};
+use super::date_candidates::{Candidate, collect};
 use super::{MonthDay, NAMED_MONTH_PATTERN, candidate_state, month_number};
 use crate::SelectDateExtractorsError;
 
@@ -45,12 +45,7 @@ const ORDINAL_DAYS: [&str; 31] = [
 ];
 
 static NAMED_MONTH_DAY: LazyLock<Regex> = LazyLock::new(|| {
-    let day = ORDINAL_DAYS
-        .iter()
-        .rev()
-        .map(|ordinal| ordinal.replace('-', r"(?:-|\s+)"))
-        .collect::<Vec<_>>()
-        .join("|");
+    let day = ordinal_day_pattern();
     Regex::new(&format!(
         r"(?ix)\b(?:
             (?P<leading_month>{NAMED_MONTH_PATTERN})\.?\s+(?P<trailing_day>{day})
@@ -126,16 +121,28 @@ pub(super) fn candidates(state: &Value) -> Vec<Candidate<MonthDay>> {
 
 fn parse_month_day(month: &str, day: &str) -> Option<MonthDay> {
     let month = month_number(month)?;
+    MonthDay::new(month, parse_ordinal_day(day)?)
+}
+
+pub(super) fn ordinal_day_pattern() -> String {
+    ORDINAL_DAYS
+        .iter()
+        .rev()
+        .map(|ordinal| ordinal.replace('-', r"(?:-|\s+)"))
+        .collect::<Vec<_>>()
+        .join("|")
+}
+
+pub(super) fn parse_ordinal_day(day: &str) -> Option<u8> {
     let normalized_day = day
         .to_ascii_lowercase()
         .split_whitespace()
         .collect::<Vec<_>>()
         .join("-");
-    let day = ORDINAL_DAYS
+    ORDINAL_DAYS
         .iter()
-        .position(|ordinal| *ordinal == normalized_day)? as u8
-        + 1;
-    MonthDay::new(month, day)
+        .position(|ordinal| *ordinal == normalized_day)
+        .map(|index| index as u8 + 1)
 }
 
 #[cfg(test)]

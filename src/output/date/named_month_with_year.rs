@@ -5,7 +5,7 @@ use regex::Regex;
 use serde_json::Value;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::named_month_candidates::{Candidate, collect};
+use super::date_candidates::{Candidate, collect};
 use super::{Date, MonthDay, candidate_state};
 use crate::SelectDateExtractorsError;
 

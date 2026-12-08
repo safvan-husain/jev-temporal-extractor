@@ -40,6 +40,12 @@ impl DateTimeMatch {
     fn from_date_match(date: DateMatch) -> Vec<Self> {
         match date {
             DateMatch::Complete(date) => vec![Self::Partial(DateTimePartial::Date(date))],
+            DateMatch::Partial(DatePartial::Day(day)) => {
+                vec![Self::Partial(DateTimePartial::Day(day))]
+            }
+            DateMatch::Partial(DatePartial::Year(year)) => {
+                vec![Self::Partial(DateTimePartial::Year(year))]
+            }
             DateMatch::Partial(DatePartial::Month(month)) => {
                 vec![Self::Partial(DateTimePartial::Month(month))]
             }

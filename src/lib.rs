@@ -1,12 +1,13 @@
-mod datetime;
+mod output;
 mod date_extraction_methods;
-
 use std::{error::Error, fmt};
-
-use crate::date_extraction_methods::run as select_date_extractors;
-use crate::datetime::DateTime;
 use serde_json::Value;
 use typesafe_sdk::{RunQuestionsError, TypeSafeClient, define_questions};
+
+pub use output::{
+    Date, DateMatch, DatePartial, DateTime, DateTimeMatch, DateTimePartial, Direction, Duration,
+    ExtractTemporalExpression, InBetween,
+};
 
 /// The request or answer lookup failed while selecting date extractors.
 #[derive(Debug)]
@@ -31,22 +32,15 @@ impl Error for SelectDateExtractorsError {
     }
 }
 
-pub async fn extract_dates(
+pub async fn extract_temporal_info<T: ExtractTemporalExpression>(
     client: &TypeSafeClient,
     state: impl Into<Value>,
-    base_date: DateTime,
-) -> Result<(), SelectDateExtractorsError> {
+    role: &str,
+) -> Result<Vec<T::Match>, SelectDateExtractorsError> {
     let state = state.into();
-    select_date_extractors(client, state.clone()).await?;
-    let _ = run_questions(client, state).await;
-    Ok(())
+    T::extract(client, &state, role).await
 }
 
-define_questions! {
-    is_it: noul {
-        instructions: "this something I found",
-    }
-}
 
 /*
 Notes:

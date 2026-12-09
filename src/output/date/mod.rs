@@ -3,29 +3,13 @@ use crate::output::{Direction, Duration, ExtractTemporalExpression};
 use serde_json::{Value, json};
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-mod date_candidates;
-mod fixed_relative_day;
-mod full_absolute_numeric_date;
-mod named_month_and_numeric_day;
-mod named_month_and_numeric_year;
-mod named_month_and_written_ordinal_day;
-mod named_month_and_written_year;
-mod named_month_numeric_day_and_year;
-mod named_month_only;
-mod named_month_with_year;
-mod named_month_written_ordinal_day_and_numeric_year;
-mod named_month_written_ordinal_day_and_written_year;
-mod numeric_day_and_month;
-mod numeric_day_of_month_only;
-mod numeric_month_and_written_year;
-mod numeric_month_and_year;
-mod numeric_month_only;
-mod numeric_year_only;
-mod partial_date_candidates;
-mod relative_offset_from_today_in_words;
-mod relative_offset_in_digits;
-mod written_ordinal_day_of_month_only;
-mod written_year_only;
+mod candidates;
+mod named;
+mod numeric;
+mod partial;
+mod relative;
+mod written;
+mod years;
 
 pub struct Date {
     pub year: u16,
@@ -121,7 +105,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_full_absolute_numeric_date {
             matches.extend(
-                full_absolute_numeric_date::extract(client, state, role)
+                numeric::full_absolute_numeric_date::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(DateMatch::Complete),
@@ -130,7 +114,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_numeric_day_and_month {
             matches.extend(
-                numeric_day_and_month::extract(client, state, role)
+                numeric::numeric_day_and_month::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
@@ -139,7 +123,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_numeric_month_and_year {
             matches.extend(
-                numeric_month_and_year::extract(client, state, role)
+                numeric::numeric_month_and_year::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
@@ -148,7 +132,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_numeric_month_and_written_year {
             matches.extend(
-                numeric_month_and_written_year::extract(client, state, role)
+                numeric::numeric_month_and_written_year::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
@@ -157,7 +141,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_named_month_numeric_day_and_year {
             matches.extend(
-                named_month_numeric_day_and_year::extract(client, state, role)
+                named::named_month_numeric_day_and_year::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(DateMatch::Complete),
@@ -166,7 +150,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_named_month_and_numeric_day {
             matches.extend(
-                named_month_and_numeric_day::extract(client, state, role)
+                named::named_month_and_numeric_day::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
@@ -175,25 +159,29 @@ impl ExtractTemporalExpression for Date {
 
         if contains_named_month_written_ordinal_day_and_numeric_year {
             matches.extend(
-                named_month_written_ordinal_day_and_numeric_year::extract(client, state, role)
-                    .await?
-                    .into_iter()
-                    .map(DateMatch::Complete),
+                named::named_month_written_ordinal_day_and_numeric_year::extract(
+                    client, state, role,
+                )
+                .await?
+                .into_iter()
+                .map(DateMatch::Complete),
             );
         }
 
         if contains_named_month_written_ordinal_day_and_written_year {
             matches.extend(
-                named_month_written_ordinal_day_and_written_year::extract(client, state, role)
-                    .await?
-                    .into_iter()
-                    .map(DateMatch::Complete),
+                named::named_month_written_ordinal_day_and_written_year::extract(
+                    client, state, role,
+                )
+                .await?
+                .into_iter()
+                .map(DateMatch::Complete),
             );
         }
 
         if contains_named_month_and_written_ordinal_day {
             matches.extend(
-                named_month_and_written_ordinal_day::extract(client, state, role)
+                named::named_month_and_written_ordinal_day::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
@@ -202,7 +190,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_named_month_and_numeric_year {
             matches.extend(
-                named_month_and_numeric_year::extract(client, state, role)
+                named::named_month_and_numeric_year::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
@@ -211,7 +199,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_named_month_and_written_year {
             matches.extend(
-                named_month_and_written_year::extract(client, state, role)
+                named::named_month_and_written_year::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
@@ -220,7 +208,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_named_month_only {
             matches.extend(
-                named_month_only::extract(client, state, role)
+                named::named_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::Month(value))),
@@ -229,7 +217,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_numeric_month_only {
             matches.extend(
-                numeric_month_only::extract(client, state, role)
+                numeric::numeric_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::Month(value))),
@@ -238,7 +226,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_numeric_year_only {
             matches.extend(
-                numeric_year_only::extract(client, state, role)
+                numeric::numeric_year_only::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::Year(value))),
@@ -247,7 +235,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_written_year_only {
             matches.extend(
-                written_year_only::extract(client, state, role)
+                written::written_year_only::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::Year(value))),
@@ -256,7 +244,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_numeric_day_of_month_only {
             matches.extend(
-                numeric_day_of_month_only::extract(client, state, role)
+                numeric::numeric_day_of_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::Day(value))),
@@ -265,7 +253,7 @@ impl ExtractTemporalExpression for Date {
 
         if contains_written_ordinal_day_of_month_only {
             matches.extend(
-                written_ordinal_day_of_month_only::extract(client, state, role)
+                written::written_ordinal_day_of_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
                     .map(|value| DateMatch::Partial(DatePartial::Day(value))),
@@ -273,44 +261,22 @@ impl ExtractTemporalExpression for Date {
         }
 
         if contains_fixed_relative_day {
-            matches.extend(fixed_relative_day::extract(client, state, role).await?);
+            matches.extend(relative::fixed_relative_day::extract(client, state, role).await?);
         }
 
         if contains_relative_offset_in_digits {
-            matches.extend(relative_offset_in_digits::extract(client, state, role).await?);
+            matches
+                .extend(relative::relative_offset_in_digits::extract(client, state, role).await?);
         }
 
         if contains_relative_offset_from_today_in_words {
-            matches
-                .extend(relative_offset_from_today_in_words::extract(client, state, role).await?);
+            matches.extend(
+                relative::relative_offset_from_today_in_words::extract(client, state, role).await?,
+            );
         }
 
         Ok(matches)
     }
-}
-
-const NAMED_MONTH_PATTERN: &str = concat!(
-    "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|jun(?:e)?|",
-    "jul(?:y)?|aug(?:ust)?|sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?",
-);
-
-fn month_number(month: &str) -> Option<u8> {
-    let month = match month.get(..3)?.to_ascii_lowercase().as_str() {
-        "jan" => 1,
-        "feb" => 2,
-        "mar" => 3,
-        "apr" => 4,
-        "may" => 5,
-        "jun" => 6,
-        "jul" => 7,
-        "aug" => 8,
-        "sep" => 9,
-        "oct" => 10,
-        "nov" => 11,
-        "dec" => 12,
-        _ => return None,
-    };
-    Some(month)
 }
 
 fn routing_state(state: &Value, role: &str) -> Value {

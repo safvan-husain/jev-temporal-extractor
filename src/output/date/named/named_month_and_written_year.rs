@@ -3,12 +3,13 @@ use std::collections::HashSet;
 use serde_json::Value;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::YearMonth;
-use super::date_candidates::months;
-use super::named_month_with_year::{YearForm, paired_state, years};
+use super::super::YearMonth;
+use super::super::years::{YearForm, years};
+use super::months;
+use super::named_month_with_year::paired_state;
 use crate::SelectDateExtractorsError;
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,

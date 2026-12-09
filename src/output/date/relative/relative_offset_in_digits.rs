@@ -1,9 +1,9 @@
-use super::DateMatch;
+use super::super::DateMatch;
 use crate::SelectDateExtractorsError;
 use serde_json::Value;
 use typesafe_sdk::TypeSafeClient;
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     _client: &TypeSafeClient,
     _state: &Value,
     _role: &str,

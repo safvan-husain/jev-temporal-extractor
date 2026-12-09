@@ -6,43 +6,11 @@ use serde_json::Value;
 use serde_json::json;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::date_candidates::{Candidate, collect};
-use super::{MonthDay, NAMED_MONTH_PATTERN, candidate_state, month_number};
+use super::super::candidates::{Candidate, collect};
+use super::super::written::ordinal::{ordinal_day_pattern, parse_ordinal_day};
+use super::super::{MonthDay, candidate_state};
+use super::{NAMED_MONTH_PATTERN, month_number};
 use crate::SelectDateExtractorsError;
-
-const ORDINAL_DAYS: [&str; 31] = [
-    "first",
-    "second",
-    "third",
-    "fourth",
-    "fifth",
-    "sixth",
-    "seventh",
-    "eighth",
-    "ninth",
-    "tenth",
-    "eleventh",
-    "twelfth",
-    "thirteenth",
-    "fourteenth",
-    "fifteenth",
-    "sixteenth",
-    "seventeenth",
-    "eighteenth",
-    "nineteenth",
-    "twentieth",
-    "twenty-first",
-    "twenty-second",
-    "twenty-third",
-    "twenty-fourth",
-    "twenty-fifth",
-    "twenty-sixth",
-    "twenty-seventh",
-    "twenty-eighth",
-    "twenty-ninth",
-    "thirtieth",
-    "thirty-first",
-];
 
 static NAMED_MONTH_DAY: LazyLock<Regex> = LazyLock::new(|| {
     let day = ordinal_day_pattern();
@@ -56,7 +24,7 @@ static NAMED_MONTH_DAY: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid named month and written ordinal day regex")
 });
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
@@ -122,27 +90,6 @@ pub(super) fn candidates(state: &Value) -> Vec<Candidate<MonthDay>> {
 fn parse_month_day(month: &str, day: &str) -> Option<MonthDay> {
     let month = month_number(month)?;
     MonthDay::new(month, parse_ordinal_day(day)?)
-}
-
-pub(super) fn ordinal_day_pattern() -> String {
-    ORDINAL_DAYS
-        .iter()
-        .rev()
-        .map(|ordinal| ordinal.replace('-', r"(?:-|\s+)"))
-        .collect::<Vec<_>>()
-        .join("|")
-}
-
-pub(super) fn parse_ordinal_day(day: &str) -> Option<u8> {
-    let normalized_day = day
-        .to_ascii_lowercase()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join("-");
-    ORDINAL_DAYS
-        .iter()
-        .position(|ordinal| *ordinal == normalized_day)
-        .map(|index| index as u8 + 1)
 }
 
 #[cfg(test)]

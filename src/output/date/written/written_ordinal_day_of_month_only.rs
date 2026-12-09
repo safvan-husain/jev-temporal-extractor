@@ -4,12 +4,12 @@ use regex::Regex;
 use serde_json::Value;
 use typesafe_sdk::TypeSafeClient;
 
-use super::date_candidates::{Candidate, collect};
-use super::named_month_and_written_ordinal_day::{ordinal_day_pattern, parse_ordinal_day};
-use super::partial_date_candidates::extract as extract_partial;
+use super::super::candidates::{Candidate, collect};
+use super::super::partial::extract as extract_partial;
+use super::ordinal::{ordinal_day_pattern, parse_ordinal_day};
 use crate::SelectDateExtractorsError;
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,

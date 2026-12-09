@@ -1,20 +1,9 @@
-use std::sync::LazyLock;
-
 use regex::{Captures, Regex};
 use serde_json::{Value, json};
-
-use super::{NAMED_MONTH_PATTERN, month_number};
 
 pub(super) struct Candidate<T> {
     pub(super) value: T,
     pub(super) location: Value,
-}
-
-pub(super) fn months(state: &Value) -> Vec<Candidate<u8>> {
-    static MONTH: LazyLock<Regex> = LazyLock::new(|| {
-        Regex::new(&format!(r"(?i)\b(?:{NAMED_MONTH_PATTERN})\b")).expect("valid month regex")
-    });
-    collect(state, &MONTH, |captures| month_number(&captures[0]))
 }
 
 pub(super) fn collect<T>(

@@ -1,12 +1,11 @@
 use serde_json::Value;
 use typesafe_sdk::TypeSafeClient;
 
-use super::partial_date_candidates::{
-    extract as extract_partial, numeric_candidates, numeric_month,
-};
+use super::super::partial::extract as extract_partial;
+use super::candidates::{numeric_candidates, numeric_month};
 use crate::SelectDateExtractorsError;
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,

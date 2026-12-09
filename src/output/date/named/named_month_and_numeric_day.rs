@@ -6,8 +6,9 @@ use serde_json::Value;
 use serde_json::json;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
-use super::date_candidates::{Candidate, collect};
-use super::{MonthDay, NAMED_MONTH_PATTERN, candidate_state, month_number};
+use super::super::candidates::{Candidate, collect};
+use super::super::{MonthDay, candidate_state};
+use super::{NAMED_MONTH_PATTERN, month_number};
 use crate::SelectDateExtractorsError;
 
 static NAMED_MONTH_DAY: LazyLock<Regex> = LazyLock::new(|| {
@@ -23,7 +24,7 @@ static NAMED_MONTH_DAY: LazyLock<Regex> = LazyLock::new(|| {
     .expect("valid named month and numeric day regex")
 });
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,

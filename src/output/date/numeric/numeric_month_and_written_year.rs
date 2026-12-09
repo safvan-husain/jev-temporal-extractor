@@ -3,17 +3,16 @@ use std::collections::HashSet;
 use serde_json::Value;
 use typesafe_sdk::TypeSafeClient;
 
-use super::YearMonth;
-use super::date_candidates::Candidate;
-use super::named_month_with_year::{YearForm, years};
-use super::partial_date_candidates::{
-    matches_format, numeric_candidates, numeric_month, partial_state,
-};
+use super::super::YearMonth;
+use super::super::candidates::Candidate;
+use super::super::partial::{matches_format, partial_state};
+use super::super::years::{YearForm, years};
+use super::candidates::{numeric_candidates, numeric_month};
 use crate::SelectDateExtractorsError;
 
 const EXPECTED_FORMAT: &str = "a numeric month and a year written in words, with no day";
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
@@ -42,7 +41,7 @@ pub(super) async fn extract(
     Ok(matches)
 }
 
-pub(super) fn request_state(
+pub(in crate::output::date) fn request_state(
     state: &Value,
     role: &str,
     month: &Candidate<u8>,

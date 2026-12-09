@@ -4,13 +4,13 @@ use regex::Regex;
 use serde_json::{Value, json};
 use typesafe_sdk::{Answer, TypeSafeClient, define_questions, noul};
 
-use super::{Date, routing_state};
+use super::super::{Date, routing_state};
 use crate::SelectDateExtractorsError;
 
 static NUMERIC_TOKEN: LazyLock<Regex> =
     LazyLock::new(|| Regex::new(r"[0-9]+(?:[/-][0-9]+)*").expect("valid numeric token regex"));
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,

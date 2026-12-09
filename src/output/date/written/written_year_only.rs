@@ -1,12 +1,11 @@
 use serde_json::Value;
 use typesafe_sdk::TypeSafeClient;
 
-use super::partial_date_candidates::{
-    extract as extract_partial, numeric_candidates, numeric_year,
-};
+use super::super::partial::extract as extract_partial;
+use super::super::years::{YearForm, years};
 use crate::SelectDateExtractorsError;
 
-pub(super) async fn extract(
+pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
@@ -15,8 +14,8 @@ pub(super) async fn extract(
         client,
         state,
         role,
-        "a numeric year with no month or day",
-        numeric_candidates(state, numeric_year),
+        "a year written in words with no month or day",
+        years(state, YearForm::Written),
     )
     .await
 }

@@ -1,3 +1,4 @@
+use super::super::occurrence::{Located, SourceSpan};
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -14,7 +15,7 @@ pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
-) -> Result<Vec<Date>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<Date>>, SelectDateExtractorsError> {
     let mut candidates = Vec::new();
     collect_candidates(state, "", &mut candidates);
     if candidates.is_empty() {
@@ -31,13 +32,13 @@ pub(in crate::output::date) async fn extract(
         .filter(|(index, _)| {
             matches!(answers.get(&index.to_string()), Some(Answer::Noul { noul }) if *noul > 0.7)
         })
-        .map(|(_, candidate)| candidate.date)
+        .map(|(_, candidate)| Located::new(candidate.date, [&candidate.source]))
         .collect())
 }
 
 struct Candidate {
     date: Date,
-    location: Value,
+    source: SourceSpan,
 }
 
 define_questions! {
@@ -50,7 +51,7 @@ define_questions! {
 fn candidate_instructions(candidate: &Candidate) -> Value {
     json!({
         "question": "Does the marked occurrence express the date for the caller's date_goal? Judge only this occurrence using the surrounding text. Answer no for identifiers and dates that serve a different purpose.",
-        "occurrence": candidate.location,
+        "occurrence": candidate.source.jev_location(false),
     })
 }
 
@@ -87,12 +88,7 @@ fn scan_text(text: &str, pointer: &str, candidates: &mut Vec<Candidate>) {
         if let Some(date) = parse_date(token.as_str()) {
             candidates.push(Candidate {
                 date,
-                location: json!({
-                    "json_pointer": pointer,
-                    "text_before": before,
-                    "candidate": token.as_str(),
-                    "text_after": after,
-                }),
+                source: SourceSpan::new(pointer, text, token.start(), token.end()),
             });
         }
     }
@@ -161,7 +157,7 @@ mod tests {
         collect_candidates(&state, "", &mut candidates);
 
         assert_eq!(candidates.len(), 3);
-        assert_eq!(candidates[0].location["candidate"], "11222003");
+        assert_eq!(candidates[0].source.matched_text, "11222003");
         let date = &candidates[0].date;
         assert_eq!((date.year, date.month, date.day), (2003, 11, 22));
     }
@@ -182,9 +178,9 @@ mod tests {
         collect_candidates(&state, "", &mut candidates);
 
         assert_eq!(candidates.len(), 2);
-        assert_eq!(candidates[0].location["text_before"], "Registration ");
+        assert_eq!(candidates[0].source.text_before, "Registration ");
         assert_eq!(
-            candidates[1].location["text_before"],
+            candidates[1].source.text_before,
             "Registration 121126, appointment "
         );
     }

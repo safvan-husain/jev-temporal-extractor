@@ -5,8 +5,9 @@ use serde_json::Value;
 use typesafe_sdk::{RunQuestionsError, TypeSafeClient, define_questions};
 
 pub use output::{
-    Date, DateMatch, DatePartial, DateTime, DateTimeMatch, DateTimePartial, Direction, Duration,
-    ExtractTemporalExpression, InBetween, MonthDay, YearMonth,
+    Date, DateMatch, DateMatchKind, DateOccurrence, DatePartial, DateTime, DateTimeMatch,
+    DateTimeMatchKind, DateTimePartial, Direction, Duration, ExtractTemporalExpression, InBetween,
+    MonthDay, YearMonth,
 };
 
 /// The request or answer lookup failed while selecting date extractors.

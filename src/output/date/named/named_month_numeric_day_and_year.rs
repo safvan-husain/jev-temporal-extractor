@@ -1,3 +1,4 @@
+use super::super::occurrence::Located;
 use serde_json::Value;
 use typesafe_sdk::TypeSafeClient;
 
@@ -11,7 +12,7 @@ pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
-) -> Result<Vec<Date>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<Date>>, SelectDateExtractorsError> {
     extract_complete(
         client,
         state,

@@ -1,3 +1,4 @@
+use super::super::occurrence::Located;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -22,11 +23,11 @@ pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
-) -> Result<Vec<YearMonth>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<YearMonth>>, SelectDateExtractorsError> {
     let candidates = candidates(state);
     let mut matches = Vec::new();
     for candidate in candidates {
-        let candidate_state = candidate_state(state, role, candidate.location);
+        let candidate_state = candidate_state(state, role, candidate.source.jev_location(true));
         let QuestionAnswers {
             is_calendar_date,
             matches_requested_date,
@@ -36,7 +37,7 @@ pub(in crate::output::date) async fn extract(
             .map_err(SelectDateExtractorsError)?;
 
         if is_calendar_date && matches_requested_date && has_no_linked_day {
-            matches.push(candidate.value);
+            matches.push(Located::new(candidate.value, [&candidate.source]));
         }
     }
     Ok(matches)
@@ -103,12 +104,12 @@ mod tests {
         let candidates = candidates(&state);
 
         assert_eq!(candidates.len(), 3);
-        assert_eq!(candidates[0].location["text_before"], "Jonathan ");
+        assert_eq!(candidates[0].source.text_before, "Jonathan ");
         assert_eq!(
-            candidates[1].location["text_before"],
+            candidates[1].source.text_before,
             "His previous appointment was 15 "
         );
-        assert_eq!(candidates[2].location["candidate"], "January 2027");
+        assert_eq!(candidates[2].source.matched_text, "January 2027");
     }
 }
 
@@ -134,14 +135,13 @@ fn marked_candidate_state(original_state: Value, turn: usize, marked: &str) -> V
     let candidate = candidates
         .into_iter()
         .find(|candidate| {
-            candidate.location["json_pointer"] == pointer
-                && candidate.location["candidate"] == marked
+            candidate.source.json_pointer == pointer && candidate.source.matched_text == marked
         })
         .expect("live test candidate");
     candidate_state(
         &original_state,
         "the date Jonathan wants for his own follow-up appointment",
-        candidate.location,
+        candidate.source.jev_location(true),
     )
 }
 

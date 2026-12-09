@@ -154,7 +154,7 @@ mod tests {
             candidates.iter().map(|year| year.value).collect::<Vec<_>>(),
             [1999, 2006, 2026, 2000, 2006, 2108, 2026, 2125, 1902],
         );
-        assert_eq!(candidates[6].location["json_pointer"], "/messages/1");
-        assert_eq!(candidates[6].location["candidate"], "twenti twnti six");
+        assert_eq!(candidates[6].source.json_pointer, "/messages/1");
+        assert_eq!(candidates[6].source.matched_text, "twenti twnti six");
     }
 }

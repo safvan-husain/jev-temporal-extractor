@@ -1,3 +1,4 @@
+use super::super::occurrence::Located;
 use std::sync::LazyLock;
 
 use regex::Regex;
@@ -13,7 +14,7 @@ pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
-) -> Result<Vec<u8>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<u8>>, SelectDateExtractorsError> {
     extract_partial(
         client,
         state,

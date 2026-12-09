@@ -1,3 +1,4 @@
+use super::super::occurrence::{Located, SourceSpan};
 use std::collections::HashSet;
 
 use serde_json::Value;
@@ -14,7 +15,7 @@ pub(super) async fn extract_complete(
     role: &str,
     month_days: Vec<Candidate<MonthDay>>,
     year_form: YearForm,
-) -> Result<Vec<Date>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<Date>>, SelectDateExtractorsError> {
     if month_days.is_empty() {
         return Ok(Vec::new());
     }
@@ -33,12 +34,12 @@ pub(super) async fn extract_complete(
             let QuestionAnswers {
                 is_calendar_date,
                 matches_requested_date,
-            } = run_questions(client, paired_state(state, role, &month_day.location, year))
+            } = run_questions(client, paired_state(state, role, &month_day.source, year))
                 .await
                 .map_err(SelectDateExtractorsError)?;
             if is_calendar_date && matches_requested_date {
                 accepted_years.insert(year.value);
-                matches.push(date);
+                matches.push(Located::new(date, [&month_day.source, &year.source]));
             }
         }
     }
@@ -48,11 +49,11 @@ pub(super) async fn extract_complete(
 pub(super) fn paired_state(
     state: &Value,
     role: &str,
-    occurrence: &Value,
+    occurrence: &SourceSpan,
     year: &Candidate<u16>,
 ) -> Value {
-    let mut request_state = candidate_state(state, role, occurrence.clone());
-    request_state["year_occurrence"] = year.location.clone();
+    let mut request_state = candidate_state(state, role, occurrence.jev_location(true));
+    request_state["year_occurrence"] = year.source.jev_location(true);
     request_state
 }
 
@@ -107,7 +108,7 @@ mod tests {
         paired_state(
             &original,
             "the new follow-up date",
-            &month_day.location,
+            &month_day.source,
             &year,
         )
     }

@@ -1,9 +1,11 @@
 use regex::{Captures, Regex};
-use serde_json::{Value, json};
+use serde_json::Value;
+
+use super::occurrence::SourceSpan;
 
 pub(super) struct Candidate<T> {
     pub(super) value: T,
-    pub(super) location: Value,
+    pub(super) source: SourceSpan,
 }
 
 pub(super) fn collect<T>(
@@ -67,18 +69,9 @@ fn scan_text<T>(
             continue;
         };
         let occurrence = captures.get(0).expect("whole match");
-        let before = &text[..occurrence.start()];
-        let after = &text[occurrence.end()..];
-        let matched = occurrence.as_str();
         candidates.push(Candidate {
             value,
-            location: json!({
-                "json_pointer": pointer,
-                "text_before": before,
-                "candidate": matched,
-                "marked_text": format!("{before}[[{matched}]]{after}"),
-                "text_after": after,
-            }),
+            source: SourceSpan::new(pointer, text, occurrence.start(), occurrence.end()),
         });
     }
 }

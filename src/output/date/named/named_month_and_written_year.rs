@@ -1,3 +1,4 @@
+use super::super::occurrence::Located;
 use std::collections::HashSet;
 
 use serde_json::Value;
@@ -13,7 +14,7 @@ pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
-) -> Result<Vec<YearMonth>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<YearMonth>>, SelectDateExtractorsError> {
     let months = months(state);
     if months.is_empty() {
         return Ok(Vec::new());
@@ -30,15 +31,18 @@ pub(in crate::output::date) async fn extract(
                 is_calendar_date,
                 matches_requested_date,
                 has_linked_day: has_no_linked_day,
-            } = run_questions(client, paired_state(state, role, &month.location, year))
+            } = run_questions(client, paired_state(state, role, &month.source, year))
                 .await
                 .map_err(SelectDateExtractorsError)?;
             if is_calendar_date && matches_requested_date && has_no_linked_day {
                 accepted_years.insert(year.value);
-                matches.push(YearMonth {
-                    year: year.value,
-                    month: month.value,
-                });
+                matches.push(Located::new(
+                    YearMonth {
+                        year: year.value,
+                        month: month.value,
+                    },
+                    [&month.source, &year.source],
+                ));
             }
         }
     }
@@ -86,12 +90,7 @@ mod tests {
         ]});
         let month = months(&original).pop().unwrap();
         let year = years(&original, YearForm::Written).pop().unwrap();
-        paired_state(
-            &original,
-            "the date of my follow-up",
-            &month.location,
-            &year,
-        )
+        paired_state(&original, "the date of my follow-up", &month.source, &year)
     }
 
     typesafe_sdk::live_typesafe_cases!(

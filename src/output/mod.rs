@@ -6,8 +6,8 @@ mod date;
 mod date_time;
 mod in_between;
 
-pub use date::{Date, DateMatch, DatePartial, MonthDay, YearMonth};
-pub use date_time::{DateTime, DateTimeMatch, DateTimePartial};
+pub use date::{Date, DateMatch, DateMatchKind, DateOccurrence, DatePartial, MonthDay, YearMonth};
+pub use date_time::{DateTime, DateTimeMatch, DateTimeMatchKind, DateTimePartial};
 pub use in_between::InBetween;
 
 pub trait ExtractTemporalExpression {

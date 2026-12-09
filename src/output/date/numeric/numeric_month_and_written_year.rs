@@ -1,3 +1,4 @@
+use super::super::occurrence::Located;
 use std::collections::HashSet;
 
 use serde_json::Value;
@@ -16,7 +17,7 @@ pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
-) -> Result<Vec<YearMonth>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<YearMonth>>, SelectDateExtractorsError> {
     let months = numeric_candidates(state, numeric_month);
     if months.is_empty() {
         return Ok(Vec::new());
@@ -31,10 +32,13 @@ pub(in crate::output::date) async fn extract(
             }
             if matches_format(client, request_state(state, role, &month, year)).await? {
                 accepted_years.insert(year.value);
-                matches.push(YearMonth {
-                    year: year.value,
-                    month: month.value,
-                });
+                matches.push(Located::new(
+                    YearMonth {
+                        year: year.value,
+                        month: month.value,
+                    },
+                    [&month.source, &year.source],
+                ));
             }
         }
     }
@@ -47,7 +51,12 @@ pub(in crate::output::date) fn request_state(
     month: &Candidate<u8>,
     year: &Candidate<u16>,
 ) -> Value {
-    let mut request = partial_state(state, role, month.location.clone(), EXPECTED_FORMAT);
-    request["year_occurrence"] = year.location.clone();
+    let mut request = partial_state(
+        state,
+        role,
+        month.source.jev_location(true),
+        EXPECTED_FORMAT,
+    );
+    request["year_occurrence"] = year.source.jev_location(true);
     request
 }

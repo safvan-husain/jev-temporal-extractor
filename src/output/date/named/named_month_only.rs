@@ -1,3 +1,4 @@
+use super::super::occurrence::Located;
 use serde_json::Value;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
@@ -9,18 +10,21 @@ pub(in crate::output::date) async fn extract(
     client: &TypeSafeClient,
     state: &Value,
     role: &str,
-) -> Result<Vec<u8>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<u8>>, SelectDateExtractorsError> {
     let mut matches = Vec::new();
     for month in months(state) {
         let QuestionAnswers {
             is_calendar_month,
             matches_requested_date,
             has_linked_day_or_year: has_no_linked_day_or_year,
-        } = run_questions(client, candidate_state(state, role, month.location))
-            .await
-            .map_err(SelectDateExtractorsError)?;
+        } = run_questions(
+            client,
+            candidate_state(state, role, month.source.jev_location(true)),
+        )
+        .await
+        .map_err(SelectDateExtractorsError)?;
         if is_calendar_month && matches_requested_date && has_no_linked_day_or_year {
-            matches.push(month.value);
+            matches.push(Located::new(month.value, [&month.source]));
         }
     }
     Ok(matches)
@@ -65,7 +69,7 @@ mod tests {
         candidate_state(
             &original,
             "the date of Jonathan's follow-up",
-            month.location,
+            month.source.jev_location(true),
         )
     }
 

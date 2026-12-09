@@ -1,3 +1,4 @@
+use super::occurrence::Located;
 use serde_json::Value;
 use typesafe_sdk::{TypeSafeClient, define_questions};
 
@@ -11,12 +12,17 @@ pub(super) async fn extract<T>(
     role: &str,
     expected_format: &str,
     candidates: Vec<Candidate<T>>,
-) -> Result<Vec<T>, SelectDateExtractorsError> {
+) -> Result<Vec<Located<T>>, SelectDateExtractorsError> {
     let mut matches = Vec::new();
     for candidate in candidates {
-        let request_state = partial_state(state, role, candidate.location, expected_format);
+        let request_state = partial_state(
+            state,
+            role,
+            candidate.source.jev_location(true),
+            expected_format,
+        );
         if matches_format(client, request_state).await? {
-            matches.push(candidate.value);
+            matches.push(Located::new(candidate.value, [&candidate.source]));
         }
     }
     Ok(matches)
@@ -97,7 +103,7 @@ mod tests {
         partial_state(
             &original,
             "the month of my follow-up",
-            candidate.location,
+            candidate.source.jev_location(true),
             "a numeric month",
         )
     }

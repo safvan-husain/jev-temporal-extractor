@@ -54,7 +54,10 @@ mod tests {
                 .collect::<Vec<_>>(),
             [12, 3]
         );
-        assert_eq!(candidates[0].location["json_pointer"], "/turns/1");
-        assert_eq!(candidates[1].location["marked_text"], "Month [[03]].");
+        assert_eq!(candidates[0].source.json_pointer, "/turns/1");
+        assert_eq!(
+            candidates[1].source.jev_location(true)["marked_text"],
+            "Month [[03]]."
+        );
     }
 }

@@ -6,6 +6,7 @@ use typesafe_sdk::{TypeSafeClient, define_questions};
 mod candidates;
 mod named;
 mod numeric;
+mod occurrence;
 mod partial;
 mod relative;
 mod written;
@@ -59,7 +60,16 @@ pub enum DatePartial {
     YearMonth(YearMonth),
 }
 
-pub enum DateMatch {
+pub use occurrence::DateOccurrence;
+
+/// An extracted date and the source spans that support it.
+pub struct DateMatch {
+    pub value: DateMatchKind,
+    /// One entry per contributing source span, including spans from separate turns.
+    pub occurrence: Vec<DateOccurrence>,
+}
+
+pub enum DateMatchKind {
     Complete(Date),
     Partial(DatePartial),
     EventAnchored {
@@ -108,7 +118,7 @@ impl ExtractTemporalExpression for Date {
                 numeric::full_absolute_numeric_date::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(DateMatch::Complete),
+                    .map(|matched| matched.into_date_match(DateMatchKind::Complete)),
             );
         }
 
@@ -117,7 +127,7 @@ impl ExtractTemporalExpression for Date {
                 numeric::numeric_day_and_month::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::MonthDay)),
             );
         }
 
@@ -126,7 +136,7 @@ impl ExtractTemporalExpression for Date {
                 numeric::numeric_month_and_year::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::YearMonth)),
             );
         }
 
@@ -135,7 +145,7 @@ impl ExtractTemporalExpression for Date {
                 numeric::numeric_month_and_written_year::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::YearMonth)),
             );
         }
 
@@ -144,7 +154,7 @@ impl ExtractTemporalExpression for Date {
                 named::named_month_numeric_day_and_year::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(DateMatch::Complete),
+                    .map(|matched| matched.into_date_match(DateMatchKind::Complete)),
             );
         }
 
@@ -153,7 +163,7 @@ impl ExtractTemporalExpression for Date {
                 named::named_month_and_numeric_day::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::MonthDay)),
             );
         }
 
@@ -164,7 +174,7 @@ impl ExtractTemporalExpression for Date {
                 )
                 .await?
                 .into_iter()
-                .map(DateMatch::Complete),
+                .map(|matched| matched.into_date_match(DateMatchKind::Complete)),
             );
         }
 
@@ -175,7 +185,7 @@ impl ExtractTemporalExpression for Date {
                 )
                 .await?
                 .into_iter()
-                .map(DateMatch::Complete),
+                .map(|matched| matched.into_date_match(DateMatchKind::Complete)),
             );
         }
 
@@ -184,7 +194,7 @@ impl ExtractTemporalExpression for Date {
                 named::named_month_and_written_ordinal_day::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::MonthDay(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::MonthDay)),
             );
         }
 
@@ -193,7 +203,7 @@ impl ExtractTemporalExpression for Date {
                 named::named_month_and_numeric_year::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::YearMonth)),
             );
         }
 
@@ -202,7 +212,7 @@ impl ExtractTemporalExpression for Date {
                 named::named_month_and_written_year::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::YearMonth(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::YearMonth)),
             );
         }
 
@@ -211,7 +221,7 @@ impl ExtractTemporalExpression for Date {
                 named::named_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::Month(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::Month)),
             );
         }
 
@@ -220,7 +230,7 @@ impl ExtractTemporalExpression for Date {
                 numeric::numeric_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::Month(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::Month)),
             );
         }
 
@@ -229,7 +239,7 @@ impl ExtractTemporalExpression for Date {
                 numeric::numeric_year_only::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::Year(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::Year)),
             );
         }
 
@@ -238,7 +248,7 @@ impl ExtractTemporalExpression for Date {
                 written::written_year_only::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::Year(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::Year)),
             );
         }
 
@@ -247,7 +257,7 @@ impl ExtractTemporalExpression for Date {
                 numeric::numeric_day_of_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::Day(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::Day)),
             );
         }
 
@@ -256,7 +266,7 @@ impl ExtractTemporalExpression for Date {
                 written::written_ordinal_day_of_month_only::extract(client, state, role)
                     .await?
                     .into_iter()
-                    .map(|value| DateMatch::Partial(DatePartial::Day(value))),
+                    .map(|matched| matched.into_partial_match(DatePartial::Day)),
             );
         }
 
